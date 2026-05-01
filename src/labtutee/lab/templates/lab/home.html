@@ -1,0 +1,227 @@
+{% extends 'lab/base.html' %}
+{% block content %}
+
+{% if user.is_authenticated %}
+
+  {% if user.is_superuser or user.is_staff %}
+  <div class="page-header">
+    <div>
+      <h2>Welcome, {{ user.get_full_name|default:user.username }} ⚙️</h2>
+      <div class="subtitle">Signed in as <span style="color:#9d174d;font-weight:600;">Admin</span></div>
+    </div>
+    <a href="{% url 'site_admin' %}" class="btn btn-primary">Admin Panel</a>
+  </div>
+  <div class="row g-3">
+    <div class="col-md-6">
+      <a href="{% url 'site_admin' %}" style="text-decoration:none; display:block; height:100%;">
+        <div class="card p-4 h-100" style="border-left:4px solid #9d174d;cursor:pointer;transition:box-shadow .15s;display:flex;flex-direction:column;"
+             onmouseover="this.style.boxShadow='0 4px 12px rgba(0,0,0,.1)'" onmouseout="this.style.boxShadow=''">
+          <div style="font-size:1.75rem;margin-bottom:.75rem;">⚙️</div>
+          <div style="font-weight:700;font-size:1rem;margin-bottom:.25rem;">Admin Panel</div>
+          <div style="font-size:.875rem;color:var(--gray-600);flex:1;">Manage users, whitelist tutors, and view all sessions.</div>
+        </div>
+      </a>
+    </div>
+    <div class="col-md-6">
+      <div class="card p-4 h-100" style="border-left:4px solid var(--gray-200);background:var(--gray-50);display:flex;flex-direction:column;">
+        <div style="font-size:1.75rem;margin-bottom:.75rem;opacity:.5;">🔧</div>
+        <div style="font-weight:700;font-size:1rem;margin-bottom:.25rem;color:var(--gray-600);">Django Admin</div>
+        <div style="font-size:.875rem;color:var(--gray-600);flex:1;">Low-level database access at <a href="/admin/" style="color:var(--blue);">/admin/</a>.</div>
+      </div>
+    </div>
+  </div>
+
+  {% elif user.groups.all.0.name == 'Lecturers' %}
+  <div class="page-header">
+    <div>
+      <h2>Welcome back, {{ user.get_full_name|default:user.username }} 👋</h2>
+      <div class="subtitle">Signed in as <span style="color:var(--amber);font-weight:600;">Lecturer</span></div>
+    </div>
+    <a href="{% url 'create_session' %}" class="btn btn-primary">+ New Session</a>
+  </div>
+  <div class="row g-3">
+    <div class="col-md-6">
+      <a href="{% url 'lecturer_dashboard' %}" style="text-decoration:none; display:block; height:100%;">
+        <div class="card p-4 h-100" style="border-left:4px solid var(--blue);cursor:pointer;transition:box-shadow .15s;display:flex;flex-direction:column;"
+             onmouseover="this.style.boxShadow='0 4px 12px rgba(0,0,0,.1)'" onmouseout="this.style.boxShadow=''">
+          <div style="font-size:1.75rem;margin-bottom:.75rem;">📋</div>
+          <div style="font-weight:700;font-size:1rem;margin-bottom:.25rem;">My Sessions</div>
+          <div style="font-size:.875rem;color:var(--gray-600);flex:1;">View and manage all your lab sessions and rooms.</div>
+        </div>
+      </a>
+    </div>
+    <div class="col-md-6">
+      <a href="{% url 'create_session' %}" style="text-decoration:none; display:block; height:100%;">
+        <div class="card p-4 h-100" style="border-left:4px solid var(--green);cursor:pointer;transition:box-shadow .15s;display:flex;flex-direction:column;"
+             onmouseover="this.style.boxShadow='0 4px 12px rgba(0,0,0,.1)'" onmouseout="this.style.boxShadow=''">
+          <div style="font-size:1.75rem;margin-bottom:.75rem;">➕</div>
+          <div style="font-weight:700;font-size:1rem;margin-bottom:.25rem;">Create Session</div>
+          <div style="font-size:.875rem;color:var(--gray-600);flex:1;">Set up a new lab session with rooms and assign tutors.</div>
+        </div>
+      </a>
+    </div>
+  </div>
+
+  {% elif user.groups.all.0.name == 'Tutors' %}
+  <div class="page-header">
+    <div>
+      <h2>Welcome back, {{ user.get_full_name|default:user.username }} 👋</h2>
+      <div class="subtitle">Signed in as <span style="color:var(--green);font-weight:600;">Tutor</span></div>
+    </div>
+    <a href="{% url 'tutor_dashboard' %}" class="btn btn-primary">My Rooms</a>
+  </div>
+  <div class="row g-3">
+    <div class="col-md-6">
+      <a href="{% url 'tutor_dashboard' %}" style="text-decoration:none; display:block; height:100%;">
+        <div class="card p-4 h-100" style="border-left:4px solid var(--green);cursor:pointer;transition:box-shadow .15s;display:flex;flex-direction:column;"
+             onmouseover="this.style.boxShadow='0 4px 12px rgba(0,0,0,.1)'" onmouseout="this.style.boxShadow=''">
+          <div style="font-size:1.75rem;margin-bottom:.75rem;">📊</div>
+          <div style="font-weight:700;font-size:1rem;margin-bottom:.25rem;">My Rooms</div>
+          <div style="font-size:.875rem;color:var(--gray-600);flex:1;">See your assigned rooms and assist students with raised hands.</div>
+        </div>
+      </a>
+    </div>
+    <div class="col-md-6">
+      <div class="card p-4 h-100" style="border-left:4px solid var(--gray-200);background:var(--gray-50);display:flex;flex-direction:column;">
+        <div style="font-size:1.75rem;margin-bottom:.75rem;opacity:.5;">ℹ️</div>
+        <div style="font-weight:700;font-size:1rem;margin-bottom:.25rem;color:var(--gray-600);">How it works</div>
+        <div style="font-size:.875rem;color:var(--gray-600);line-height:1.6;flex:1;">Your lecturer assigns you to rooms. Open your room to see live student requests and resolve them.</div>
+      </div>
+    </div>
+  </div>
+
+  {% else %}
+  <div class="page-header">
+    <div>
+      <h2>Welcome back, {{ user.get_full_name|default:user.username }} 👋</h2>
+      <div class="subtitle">Signed in as <span style="color:var(--cyan);font-weight:600;">Student</span></div>
+    </div>
+    <a href="{% url 'student_dashboard' %}" class="btn btn-primary">Join a Room</a>
+  </div>
+  <div class="row g-3">
+    <div class="col-md-6">
+      <a href="{% url 'student_dashboard' %}" style="text-decoration:none; display:block; height:100%;">
+        <div class="card p-4 h-100" style="border-left:4px solid var(--cyan);cursor:pointer;transition:box-shadow .15s;display:flex;flex-direction:column;"
+             onmouseover="this.style.boxShadow='0 4px 12px rgba(0,0,0,.1)'" onmouseout="this.style.boxShadow=''">
+          <div style="font-size:1.75rem;margin-bottom:.75rem;">🎒</div>
+          <div style="font-weight:700;font-size:1rem;margin-bottom:.25rem;">Join a Room</div>
+          <div style="font-size:.875rem;color:var(--gray-600);flex:1;">Enter the 6-digit code from your lecturer or tutor to join your lab.</div>
+        </div>
+      </a>
+    </div>
+    <div class="col-md-6">
+      <div class="card p-4 h-100" style="border-left:4px solid var(--gray-200);background:var(--gray-50);display:flex;flex-direction:column;">
+        <div style="font-size:1.75rem;margin-bottom:.75rem;opacity:.5;">✋</div>
+        <div style="font-weight:700;font-size:1rem;margin-bottom:.25rem;color:var(--gray-600);">How it works</div>
+        <div style="font-size:.875rem;color:var(--gray-600);line-height:1.6;flex:1;">Join with your room code, then raise your hand when you need help — a tutor will come to your seat.</div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+{% else %}
+
+<!-- ══════════════ PUBLIC LANDING PAGE ══════════════ -->
+<div style="text-align:center; padding:3rem 1rem 2rem;">
+  <div style="display:inline-flex; align-items:center; gap:.5rem; background:var(--blue-lt);
+              color:var(--blue); border-radius:20px; padding:.375rem 1rem; font-size:.8125rem;
+              font-weight:600; margin-bottom:1.5rem; letter-spacing:.01em;">
+    🎓 Dublin City University
+  </div>
+  <h1 style="font-size:2.5rem; font-weight:800; color:var(--gray-800); margin-bottom:.75rem;
+             letter-spacing:-.02em; line-height:1.15;">
+    Lab support,<br>made simple.
+  </h1>
+  <p style="color:var(--gray-600); font-size:1.0625rem; max-width:480px; margin:0 auto 2.5rem;
+            line-height:1.6;">
+    LabTutee connects DCU students with tutors in real time. Raise your hand digitally — no shouting across the lab.
+  </p>
+
+  <!-- Role cards -->
+  <div class="row g-3 row-cards justify-content-center" style="max-width:860px; margin:0 auto 3rem;">
+    <div class="col-md-4 d-flex">
+      <div class="card p-4 w-100" style="border-top:3px solid var(--cyan); text-align:left; display:flex; flex-direction:column;">
+        <div style="font-size:1.5rem; margin-bottom:.75rem;">🎒</div>
+        <h5 style="font-weight:700; margin-bottom:.375rem;">Student</h5>
+        <p style="color:var(--gray-600); font-size:.875rem; margin-bottom:1.25rem; line-height:1.5; flex:1;">
+          Register with your <strong>@mail.dcu.ie</strong> email and join your lab room in seconds.
+        </p>
+        <div style="display:flex; gap:.5rem; flex-direction:column; margin-top:auto;">
+          <a href="{% url 'login' %}" class="btn w-100"
+             style="background:var(--cyan); color:#fff; border:none; font-weight:600;">Log In</a>
+          <a href="{% url 'register' %}" class="btn btn-ghost w-100" style="font-size:.875rem;">Create Account</a>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4 d-flex">
+      <div class="card p-4 w-100" style="border-top:3px solid var(--green); text-align:left; display:flex; flex-direction:column;">
+        <div style="font-size:1.5rem; margin-bottom:.75rem;">🛠️</div>
+        <h5 style="font-weight:700; margin-bottom:.375rem;">Tutor</h5>
+        <p style="color:var(--gray-600); font-size:.875rem; margin-bottom:1.25rem; line-height:1.5; flex:1;">
+          Your lecturer adds your <strong>@dcu.ie</strong> email before you register. See your assigned rooms and assist students live.
+        </p>
+        <div style="display:flex; gap:.5rem; flex-direction:column; margin-top:auto;">
+          <a href="{% url 'login' %}" class="btn btn-success w-100">Log In</a>
+          <a href="{% url 'register' %}" class="btn btn-ghost w-100" style="font-size:.875rem;">Create Account</a>
+        </div>
+      </div>
+    </div>
+    <div class="col-md-4 d-flex">
+      <div class="card p-4 w-100" style="border-top:3px solid var(--amber); text-align:left; display:flex; flex-direction:column;">
+        <div style="font-size:1.5rem; margin-bottom:.75rem;">👩‍🏫</div>
+        <h5 style="font-weight:700; margin-bottom:.375rem;">Lecturer</h5>
+        <p style="color:var(--gray-600); font-size:.875rem; margin-bottom:1.25rem; line-height:1.5; flex:1;">
+          Register with your <strong>@dcu.ie</strong> email. Create sessions, assign tutors, and monitor analytics. Admins must whitelist your email for usage!
+        </p>
+        <div style="display:flex; gap:.5rem; flex-direction:column; margin-top:auto;">
+          <a href="{% url 'login' %}" class="btn w-100"
+             style="background:var(--amber); color:#fff; border:none; font-weight:600;">Log In</a>
+          <a href="{% url 'register' %}" class="btn btn-ghost w-100" style="font-size:.875rem;">Create Account</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- How it works strip -->
+  <div style="background:#fff; border:1px solid var(--gray-200); border-radius:var(--radius);
+              padding:2rem; max-width:860px; margin:0 auto; text-align:left;">
+    <div class="section-title" style="text-align:center; margin-bottom:1.25rem;">How it works</div>
+    <div class="row g-3 row-cards text-center">
+      <div class="col-md-3">
+        <div class="card p-3 h-100" style="border:none; background:var(--gray-50);">
+          <div style="font-size:1.5rem; margin-bottom:.5rem;">1️⃣</div>
+          <div style="font-weight:700; font-size:.9rem; margin-bottom:.375rem;">Lecturer creates a session</div>
+          <div style="font-size:.8125rem; color:var(--gray-600); flex:1;">Defines rooms and assigns tutors</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3 h-100" style="border:none; background:var(--gray-50);">
+          <div style="font-size:1.5rem; margin-bottom:.5rem;">2️⃣</div>
+          <div style="font-weight:700; font-size:.9rem; margin-bottom:.375rem;">Students join their room</div>
+          <div style="font-size:.8125rem; color:var(--gray-600); flex:1;">Using the 6-digit code</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3 h-100" style="border:none; background:var(--gray-50);">
+          <div style="font-size:1.5rem; margin-bottom:.5rem;">3️⃣</div>
+          <div style="font-weight:700; font-size:.9rem; margin-bottom:.375rem;">Students raise a hand</div>
+          <div style="font-size:.8125rem; color:var(--gray-600); flex:1;">One tap when they need help</div>
+        </div>
+      </div>
+      <div class="col-md-3">
+        <div class="card p-3 h-100" style="border:none; background:var(--gray-50);">
+          <div style="font-size:1.5rem; margin-bottom:.5rem;">4️⃣</div>
+          <div style="font-weight:700; font-size:.9rem; margin-bottom:.375rem;">Tutor claims & resolves</div>
+          <div style="font-size:.8125rem; color:var(--gray-600); flex:1;">Analytics tracked automatically</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p style="margin-top:1.5rem; font-size:.8125rem; color:var(--gray-400);">
+    New member? <a href="{% url 'register' %}" style="color:var(--blue);">Create an account</a>
+  </p>
+</div>
+
+{% endif %}
+{% endblock %}

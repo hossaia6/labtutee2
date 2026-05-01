@@ -1,0 +1,35 @@
+{% extends 'lab/base.html' %}
+{% block content %}
+<div style="max-width:400px; margin:2rem auto;">
+  <div class="card p-4">
+    <h2 style="font-size:1.25rem; font-weight:700; margin-bottom:.25rem;">Sign In</h2>
+    <p style="font-size:.875rem; color:var(--gray-600); margin-bottom:1.5rem;">
+      Students, Tutors &amp; Lecturers — use your username or email, not case sensitive
+    </p>
+
+    <form method="post" id="login-form">
+      {% csrf_token %}
+      {% for field in form %}
+        <div class="mb-3">
+          <label class="form-label">
+            {% if field.html_name == 'username' %}Username or Email{% else %}{{ field.label }}{% endif %}
+          </label>
+          {{ field }}
+          {% if field.errors %}
+            <div style="font-size:.8125rem; color:var(--red); margin-top:.25rem;">{{ field.errors }}</div>
+          {% endif %}
+        </div>
+      {% endfor %}
+      {% if form.non_field_errors %}
+        <div class="alert alert-danger mb-3">{{ form.non_field_errors }}</div>
+      {% endif %}
+      <button type="submit" class="btn btn-primary w-100 btn-lg mt-1">Sign In</button>
+    </form>
+
+    <p style="text-align:center; font-size:.8125rem; color:var(--gray-600); margin-top:1.25rem; margin-bottom:0;">
+      No account? <a href="{% url 'register' %}" style="color:var(--blue); font-weight:600;">Register here</a>
+    </p>
+  </div>
+</div>
+<script>document.querySelectorAll('input').forEach(el => el.classList.add('form-control'));</script>
+{% endblock %}

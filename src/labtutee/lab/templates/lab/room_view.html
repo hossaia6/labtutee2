@@ -1,0 +1,331 @@
+{% extends 'lab/base.html' %}
+{% block content %}
+
+<!-- resolve flash toast -->
+<div id="resolve-flash" style="
+  display:none; position:fixed; bottom:1.5rem; right:1.5rem;
+  background:var(--green); color:#fff; padding:.75rem 1.25rem;
+  border-radius:8px; font-weight:600; font-size:.875rem;
+  box-shadow:0 4px 16px rgba(0,0,0,.2); z-index:9999;
+  display:none; align-items:center; gap:.5rem;">
+  ✓ Request resolved
+</div>
+
+<!-- header -->
+<div class="page-header">
+  <div>
+    {% if user.groups.all.0.name == 'Lecturers' %}
+      <a href="{% url 'session_detail' room.session.id %}" class="back-link">← Back to Session</a>
+    {% else %}
+      <a href="{% url 'tutor_dashboard' %}" class="back-link">← Back to Dashboard</a>
+    {% endif %}
+    <h2>{{ room.session.session_name }} <span style="color:var(--gray-400); font-weight:400;">—</span> Room {{ room.room_number }}</h2>
+    <div class="subtitle">
+      Code: <code>{{ room.code }}</code>
+      <button onclick="copyCode('{{ room.code }}')" class="btn btn-sm btn-ghost" id="copy-btn-header"
+              style="padding:1px 8px; font-size:.75rem; margin-left:.25rem;">Copy</button>
+      &nbsp;·&nbsp;
+      <span id="room-status-pill" class="pill {% if room.is_active %}active{% else %}ended{% endif %}">
+        {% if room.is_active %}Active{% else %}Ended{% endif %}
+      </span>
+    </div>
+  </div>
+  {% if room.is_active and user.groups.all.0.name == 'Lecturers' %}
+    <a href="{% url 'end_room' room.code %}" class="btn btn-danger"
+       onclick="return confirm('End Room {{ room.room_number }}? This cannot be undone.')">
+      End Room
+    </a>
+  {% endif %}
+</div>
+
+<!-- stat strip -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3"><div class="stat-tile blue"><div class="stat-value" id="stat-students">{{ students.count }}</div><div class="stat-label">Students Joined</div></div></div>
+  <div class="col-6 col-md-3"><div class="stat-tile amber"><div class="stat-value" id="stat-pending">—</div><div class="stat-label">Pending Requests</div></div></div>
+  <div class="col-6 col-md-3"><div class="stat-tile green"><div class="stat-value" id="stat-resolved">{{ analytics.resolved_requests }}</div><div class="stat-label">Resolved</div></div></div>
+  <div class="col-6 col-md-3"><div class="stat-tile cyan"><div class="stat-value" id="stat-avg">{{ analytics.average_resolution_time }}</div><div class="stat-label">Avg. Time (min)</div></div></div>
+</div>
+
+<!-- live Requests -->
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span style="font-weight:700;">Live Requests</span>
+    <span class="pill pending" id="request-badge">Loading…</span>
+  </div>
+  <div id="requests-list" style="min-height:60px;">
+    <div style="padding:2rem; text-align:center; color:var(--gray-400); font-size:.875rem;">Loading…</div>
+  </div>
+</div>
+
+<!-- students -->
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span style="font-weight:700;">Students in Room</span>
+    <span style="font-size:.8125rem; color:var(--gray-600);" id="students-badge">{{ students.count }} joined</span>
+  </div>
+  <div id="students-table-wrap">
+    <table class="table mb-0">
+      <thead><tr><th>Name</th><th>Seat</th><th class="text-center">Requests</th><th class="text-center">Resolved</th></tr></thead>
+      <tbody>
+        {% for s in students %}
+        <tr>
+          <td style="font-weight:600;">{{ s.name }}</td>
+          <td>{{ s.seat_number }}</td>
+          <td class="text-center">—</td>
+          <td class="text-center">—</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="4" style="text-align:center; color:var(--gray-400); padding:2rem; font-size:.875rem;">No students have joined yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- analytics -->
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span style="font-weight:700;">Analytics</span>
+    <span style="font-size:.8125rem; color:var(--gray-400);" id="analytics-label">Updates every 10s</span>
+  </div>
+  <div class="card-body">
+    <div class="row g-4">
+
+      <div class="col-md-4 d-flex align-items-center justify-content-center">
+        <div style="width:100%;">
+        <canvas id="requestChart" style="max-height:200px;"></canvas>
+        <div style="display:flex;justify-content:center;gap:1.5rem;margin-top:.875rem;">
+          <div style="display:flex;align-items:center;gap:.375rem;font-size:.8125rem;font-weight:600;color:var(--green);">
+            <span style="width:10px;height:10px;border-radius:50%;background:#16a34a;display:inline-block;flex-shrink:0;"></span>Resolved
+          </div>
+          <div style="display:flex;align-items:center;gap:.375rem;font-size:.8125rem;font-weight:600;color:var(--amber);">
+            <span style="width:10px;height:10px;border-radius:50%;background:#d97706;display:inline-block;flex-shrink:0;"></span>Pending
+          </div>
+        </div>
+      </div>
+      </div>
+
+      <div class="col-md-4">
+        <div class="section-title">Summary</div>
+        <div style="display:flex; flex-direction:column; gap:.5rem;">
+          <div style="display:flex; justify-content:space-between; padding:.5rem .75rem; background:var(--gray-50); border-radius:7px; font-size:.875rem;">
+            <span style="color:var(--gray-600);">Total Requests</span>
+            <strong id="analytics-total">{{ analytics.total_requests }}</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between; padding:.5rem .75rem; background:var(--green-lt); border-radius:7px; font-size:.875rem;">
+            <span style="color:var(--green);">Resolved</span>
+            <strong style="color:var(--green);" id="analytics-resolved">{{ analytics.resolved_requests }}</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between; padding:.5rem .75rem; background:var(--amber-lt); border-radius:7px; font-size:.875rem;">
+            <span style="color:var(--amber);">Pending</span>
+            <strong style="color:var(--amber);" id="analytics-pending">{{ analytics.unresolved_requests }}</strong>
+          </div>
+          <div style="display:flex; justify-content:space-between; padding:.5rem .75rem; background:var(--cyan-lt); border-radius:7px; font-size:.875rem;">
+            <span style="color:var(--cyan);">Avg. Resolution</span>
+            <strong style="color:var(--cyan);" id="analytics-avg-full">{{ analytics.average_resolution_time }} min</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="col-md-4">
+        <div class="section-title">Tutor Assists</div>
+        <div id="tutor-stats">
+          {% if analytics.tutor_stats %}
+            {% for t in analytics.tutor_stats %}
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:.5rem .75rem; background:var(--gray-50); border-radius:7px; margin-bottom:.375rem; font-size:.875rem;">
+              <span style="font-weight:600;">{{ t.name }}</span>
+              <span class="pill active">{{ t.resolved }}</span>
+            </div>
+            {% endfor %}
+          {% else %}
+            <p style="color:var(--gray-400); font-size:.875rem;">No resolutions yet.</p>
+          {% endif %}
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+  const ROOM_CODE  = '{{ room.code }}';
+  const MY_USER_ID = {{ user.id }};
+  let roomActive   = {{ room.is_active|lower }};
+
+  const chart = new Chart(document.getElementById('requestChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Resolved', 'Pending'],
+      datasets: [{ data: [{{ analytics.resolved_requests }}, {{ analytics.unresolved_requests }}],
+        backgroundColor: ['#16a34a','#d97706'], borderWidth: 0, hoverOffset: 4 }]
+    },
+    options: { cutout: '70%', plugins: { legend: { display: false } } }
+  });
+
+  // converts ISO timestamp to "X mins ago" / "just now"
+  function timeAgo(isoString) {
+    const diff = Math.floor((Date.now() - new Date(isoString)) / 1000);
+    if (diff < 60)  return 'just now';
+    if (diff < 120) return '1 min ago';
+    return Math.floor(diff / 60) + ' mins ago';
+  }
+
+  function copyCode(code) {
+    navigator.clipboard.writeText(code).then(() => {
+      const btn = document.getElementById('copy-btn-header');
+      btn.textContent = 'Copied!';
+      btn.style.color = 'var(--green)';
+      setTimeout(() => { btn.textContent = 'Copy'; btn.style.color = ''; }, 1800);
+    });
+  }
+
+  function showResolveFlash() {
+    const el = document.getElementById('resolve-flash');
+    el.style.display = 'flex';
+    setTimeout(() => el.style.display = 'none', 2500);
+  }
+
+  function fetchAnalytics() {
+    fetch(`/api/room/${ROOM_CODE}/analytics/`).then(r=>r.json()).then(a => {
+      document.getElementById('stat-resolved').textContent    = a.resolved_requests;
+      document.getElementById('stat-avg').textContent         = a.average_resolution_time;
+      document.getElementById('analytics-total').textContent  = a.total_requests;
+      document.getElementById('analytics-resolved').textContent = a.resolved_requests;
+      document.getElementById('analytics-pending').textContent  = a.unresolved_requests;
+      document.getElementById('analytics-avg-full').textContent = a.average_resolution_time + ' min';
+      chart.data.datasets[0].data = [a.resolved_requests, a.unresolved_requests];
+      chart.update();
+      const ts = document.getElementById('tutor-stats');
+      if (a.tutor_stats && a.tutor_stats.length > 0) {
+        ts.innerHTML = a.tutor_stats.map(t => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:.5rem .75rem;background:var(--gray-50);border-radius:7px;margin-bottom:.375rem;font-size:.875rem;">
+            <span style="font-weight:600;">${t.name}</span>
+            <span class="pill active">${t.resolved}</span>
+          </div>`).join('');
+      } else {
+        ts.innerHTML = '<p style="color:var(--gray-400);font-size:.875rem;">No resolutions yet.</p>';
+      }
+    });
+  }
+
+  function fetchStudents() {
+    fetch(`/api/room/${ROOM_CODE}/students/`).then(r=>r.json()).then(data => {
+      document.getElementById('stat-students').textContent = data.length;
+      document.getElementById('students-badge').textContent = data.length + ' joined';
+      const wrap = document.getElementById('students-table-wrap');
+      if (data.length === 0) {
+        wrap.innerHTML = '<p style="padding:2rem;text-align:center;color:var(--gray-400);font-size:.875rem;margin:0;">No students have joined yet.</p>';
+        return;
+      }
+      wrap.innerHTML = `<table class="table mb-0">
+        <thead><tr><th>Name</th><th>Seat</th><th class="text-center">Requests</th><th class="text-center">Resolved</th></tr></thead>
+        <tbody>${data.map(s=>`
+          <tr>
+            <td style="font-weight:600;">${s.name}</td>
+            <td>${s.seat_number}</td>
+            <td class="text-center">
+              <span style="font-size:.8125rem;font-weight:600;padding:2px 8px;border-radius:5px;
+                background:${s.request_count>0?'var(--amber-lt)':'var(--gray-100)'};
+                color:${s.request_count>0?'var(--amber)':'var(--gray-600)'};">
+                ${s.request_count}
+              </span>
+            </td>
+            <td class="text-center">
+              <span style="font-size:.8125rem;font-weight:600;padding:2px 8px;border-radius:5px;
+                background:${s.resolved_count>0?'var(--green-lt)':'var(--gray-100)'};
+                color:${s.resolved_count>0?'var(--green)':'var(--gray-600)'};">
+                ${s.resolved_count}
+              </span>
+            </td>
+          </tr>`).join('')}
+        </tbody></table>`;
+    });
+  }
+
+  function renderRequests(data) {
+    const list  = document.getElementById('requests-list');
+    const badge = document.getElementById('request-badge');
+    document.getElementById('stat-pending').textContent = data.length;
+    badge.textContent = data.length + ' pending';
+
+    if (data.length === 0) {
+      list.innerHTML = `
+        <div style="padding:2.5rem; text-align:center;">
+          <div style="font-size:2rem; margin-bottom:.5rem;">✅</div>
+          <div style="font-weight:600; color:var(--green); margin-bottom:.25rem;">All clear!</div>
+          <div style="font-size:.875rem; color:var(--gray-400);">No pending requests right now.</div>
+        </div>`;
+      return;
+    }
+
+    list.innerHTML = data.map(req => {
+      const claimed = req.claimed_by;
+      const isMine  = claimed && claimed.user_id === MY_USER_ID;
+      let btn = '';
+      if (!roomActive) btn = '';
+      else if (!claimed) btn = `<button class="btn btn-sm btn-primary" onclick="claimReq(${req.id})">Claim</button>`;
+      else if (isMine)   btn = `<span style="display:flex;gap:.375rem;">
+                                  <button class="btn btn-sm btn-success" onclick="resolveReq(${req.id})">✓ Resolve</button>
+                                  <button class="btn btn-sm btn-ghost" onclick="unclaimReq(${req.id})" style="color:var(--gray-600);">Unclaim</button>
+                                </span>`;
+      else               btn = `<span style="font-size:.8125rem;color:var(--gray-400);">Claimed by ${claimed.name}</span>`;
+
+      const claimedTag = claimed
+        ? `<span style="font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:5px;margin-left:8px;
+            background:${isMine?'var(--blue-lt)':'var(--gray-100)'};
+            color:${isMine?'var(--blue)':'var(--gray-600)'};">
+            ${isMine?'You':claimed.name}
+           </span>` : '';
+
+      return `<div style="padding:.875rem 1.25rem;border-bottom:1px solid var(--gray-200);display:flex;justify-content:space-between;align-items:center;gap:1rem;">
+        <div>
+          <span style="font-weight:700;">${req.student_name}</span>
+          <span style="color:var(--gray-600);font-size:.875rem;margin-left:.5rem;">Seat ${req.seat_number}</span>
+          ${claimedTag}
+          <div style="font-size:.75rem;color:var(--gray-400);margin-top:.2rem;">${timeAgo(req.raised_at)}</div>
+        </div>
+        <div>${btn}</div>
+      </div>`;
+    }).join('');
+  }
+
+  function fetchRequests() {
+    fetch(`/api/room/${ROOM_CODE}/requests/`).then(r=>r.json()).then(renderRequests);
+  }
+
+  function checkStatus() {
+    fetch(`/room/${ROOM_CODE}/status/`).then(r=>r.json()).then(d=>{
+      if (!d.is_active && roomActive) {
+        roomActive = false;
+        const pill = document.getElementById('room-status-pill');
+        pill.className='pill ended'; pill.textContent='Ended';
+        fetchRequests(); fetchAnalytics();
+        document.getElementById('analytics-label').textContent = 'Final summary';
+      }
+    });
+  }
+
+  function claimReq(id) {
+    fetch(`/claim/${id}/`,{method:'POST',headers:{'X-CSRFToken':getCookie('csrftoken'),'Content-Type':'application/x-www-form-urlencoded'}})
+    .then(r=>r.json()).then(d=>{ if(d.success) fetchRequests(); else alert(d.error); });
+  }
+  function resolveReq(id) {
+    fetch(`/resolve/${id}/`,{method:'POST',headers:{'X-CSRFToken':getCookie('csrftoken'),'Content-Type':'application/x-www-form-urlencoded'}})
+    .then(r=>r.json()).then(d=>{ if(d.success){fetchRequests();fetchAnalytics();showResolveFlash();} else alert(d.error); });
+  }
+  function unclaimReq(id) {
+    fetch(`/unclaim/${id}/`,{method:'POST',headers:{'X-CSRFToken':getCookie('csrftoken'),'Content-Type':'application/x-www-form-urlencoded'}})
+    .then(r=>r.json()).then(d=>{ if(d.success) fetchRequests(); else alert(d.error); });
+  }
+  function getCookie(n){const v=document.cookie.match('(^|;) ?'+n+'=([^;]*)(;|$)');return v?v[2]:null;}
+
+  fetchRequests(); fetchStudents(); fetchAnalytics();
+  setInterval(fetchRequests, 5000);
+  setInterval(fetchStudents, 5000);
+  setInterval(fetchAnalytics,10000);
+  setInterval(checkStatus,   7000);
+</script>
+{% endblock %}
+{% endblock %}

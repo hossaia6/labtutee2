@@ -1,0 +1,123 @@
+{% extends 'lab/base.html' %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <a href="{% url 'student_analytics' %}" class="back-link">← Back to Student Analytics</a>
+    <h2>{{ target_user.get_full_name|default:target_user.username }}</h2>
+    <div class="subtitle">
+      {% if profile %}
+        ID: {{ profile.student_id }}
+        {% if profile.degree %}&nbsp;·&nbsp; {{ profile.degree.name }}{% endif %}
+      {% endif %}
+      &nbsp;·&nbsp; {{ target_user.email }}
+    </div>
+  </div>
+</div>
+
+<!-- Overview stats -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md">
+    <div class="stat-tile blue">
+      <div class="stat-value">{{ sessions_attended }}</div>
+      <div class="stat-label">Sessions Attended</div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="stat-tile amber">
+      <div class="stat-value">{{ total_requests }}</div>
+      <div class="stat-label">Times Asked for Help</div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="stat-tile green">
+      <div class="stat-value">{{ total_resolved }}</div>
+      <div class="stat-label">Requests Resolved</div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="stat-tile cyan">
+      <div class="stat-value">{{ total_mins }}</div>
+      <div class="stat-label">Total Tutor Time (min)</div>
+    </div>
+  </div>
+  <div class="col-6 col-md">
+    <div class="stat-tile cyan">
+      <div class="stat-value">{{ avg_overall }}</div>
+      <div class="stat-label">Avg Time per Request (min)</div>
+    </div>
+  </div>
+</div>
+
+<!-- Engagement assessment -->
+<div class="card p-4 mb-4"
+     style="border-left: 4px solid
+       {% if total_requests == 0 and sessions_attended > 0 %}var(--amber)
+       {% elif total_requests > sessions_attended %}var(--red)
+       {% else %}var(--green){% endif %};">
+  <div style="font-weight:700; margin-bottom:.375rem;">Engagement Assessment</div>
+  <div style="font-size:.9rem; color:var(--gray-600);">
+    {% if sessions_attended == 0 %}
+      No lab sessions attended yet.
+    {% elif total_requests == 0 %}
+      ⚠️ Attended {{ sessions_attended }} session{{ sessions_attended|pluralize }} but never asked for help. May be struggling silently or not engaging.
+    {% elif total_requests > sessions_attended|add:sessions_attended %}
+      🔴 High help frequency — {{ total_requests }} request{{ total_requests|pluralize }} across {{ sessions_attended }} session{{ sessions_attended|pluralize }}. May need additional support.
+    {% else %}
+      ✅ Actively engaging — asking for help when needed across {{ sessions_attended }} session{{ sessions_attended|pluralize }}.
+    {% endif %}
+  </div>
+</div>
+
+<!-- Per-session breakdown -->
+<div class="card">
+  <div class="card-header">
+    <span style="font-weight:700;">Session-by-Session Breakdown</span>
+  </div>
+  {% if session_breakdown %}
+  <table class="table table-hover mb-0">
+    <thead>
+      <tr>
+        <th>Session</th>
+        <th>Room</th>
+        <th>Date</th>
+        <th class="text-center">Requests</th>
+        <th class="text-center">Resolved</th>
+        <th class="text-center">Total Time (min)</th>
+        <th class="text-center">Avg Time (min)</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in session_breakdown %}
+      <tr>
+        <td style="font-weight:600;">{{ row.session_name }}</td>
+        <td>{{ row.room }}</td>
+        <td style="color:var(--gray-600); font-size:.8125rem;">{{ row.date|date:"d M Y, H:i" }}</td>
+        <td class="text-center">
+          <span style="background:{% if row.requests > 0 %}var(--amber-lt){% else %}var(--gray-100){% endif %};
+                       color:{% if row.requests > 0 %}var(--amber){% else %}var(--gray-600){% endif %};
+                       font-weight:700; padding:2px 8px; border-radius:5px; font-size:.8125rem;">
+            {{ row.requests }}
+          </span>
+        </td>
+        <td class="text-center">
+          <span style="background:{% if row.resolved > 0 %}var(--green-lt){% else %}var(--gray-100){% endif %};
+                       color:{% if row.resolved > 0 %}var(--green){% else %}var(--gray-600){% endif %};
+                       font-weight:700; padding:2px 8px; border-radius:5px; font-size:.8125rem;">
+            {{ row.resolved }}
+          </span>
+        </td>
+        <td class="text-center" style="color:var(--cyan); font-weight:600;">{{ row.total_mins }}</td>
+        <td class="text-center" style="color:var(--cyan); font-weight:600;">{{ row.avg_time }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="card-body">
+    <p style="color:var(--gray-400); font-size:.875rem; margin:0;">No session data found.</p>
+  </div>
+  {% endif %}
+</div>
+
+{% endblock %}

@@ -1,0 +1,130 @@
+{% extends 'lab/base.html' %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <a href="{% url 'lecturer_dashboard' %}" class="back-link">← Back to Dashboard</a>
+    <h2>Tutor Whitelist</h2>
+    <div class="subtitle">Only @mail.dcu.ie addresses on this list can register as tutors.</div>
+  </div>
+</div>
+
+{% if messages %}
+  {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}success{% endif %} mb-3">
+      {{ message }}
+    </div>
+  {% endfor %}
+{% endif %}
+
+<div class="row g-4">
+
+  <!-- Add form -->
+  <div class="col-md-5">
+    <div class="card p-4">
+      <h6 style="font-weight:700; margin-bottom:1rem;">Add a Tutor Email</h6>
+
+      {% if form.errors %}
+        <div class="alert alert-danger mb-3">
+          {% for error in form.errors.email %}{{ error }}{% endfor %}
+          {% for error in form.non_field_errors %}{{ error }}{% endfor %}
+        </div>
+      {% endif %}
+
+      <form method="post" action="{% url 'manage_whitelist' %}">
+        {% csrf_token %}
+        <div class="mb-3">
+          <label class="form-label">Email (@dcu.ie)</label>
+          <input type="email" name="email" class="form-control"
+                 placeholder="tutorname@dcu.ie"
+                 value="{{ form.email.value|default:'' }}" required>
+        </div>
+        <button type="submit" class="btn btn-primary w-100">
+          Add to Whitelist
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Whitelist table -->
+  <div class="col-md-7">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span style="font-weight:700;">Whitelisted Emails</span>
+        <span style="font-size:.8125rem; color:var(--gray-600);" id="entry-count">
+          {{ entries|length }} total
+        </span>
+      </div>
+      <div id="entries-wrap">
+        {% if entries %}
+        <table class="table mb-0" style="font-size:.8125rem;">
+          <thead><tr>
+            <th>Email</th>
+            <th class="text-center">Status</th>
+            <th class="text-center">Scope</th>
+            <th class="text-center">Added</th>
+            <th></th>
+          </tr></thead>
+          <tbody>
+            {% for entry in entries %}
+            <tr>
+              <td style="font-weight:500;">{{ entry.email }}</td>
+              <td class="text-center">
+                {% if entry.is_used %}
+                  <span class="pill active">Registered</span>
+                {% else %}
+                  <span class="pill pending">Pending</span>
+                {% endif %}
+              </td>
+              <td class="text-center">
+                {% if entry.added_by.is_superuser or entry.added_by.is_staff %}
+                  <span style="background:var(--blue-lt);color:var(--blue);border-radius:20px;
+                               padding:2px 10px;font-size:.75rem;font-weight:600;">All</span>
+                {% else %}
+                  <span style="font-size:.8125rem;color:var(--gray-600);">You</span>
+                {% endif %}
+              </td>
+              <td class="text-center" style="font-size:.8125rem;color:var(--gray-600);">
+                {{ entry.added_at|date:"d M Y" }}
+              </td>
+              <td class="text-center">
+                {% if entry.added_by == request.user %}
+                  <a href="{% url 'remove_whitelist' entry.id %}"
+                     class="btn btn-sm btn-ghost" style="color:var(--red);border-color:#fca5a5;"
+                     onclick="return confirm('Remove {{ entry.email }}?')">Remove</a>
+                {% else %}
+                  <span style="font-size:.75rem;color:var(--gray-400);">Admin</span>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+        <div style="padding:2rem; text-align:center; color:var(--gray-400); font-size:.875rem;">
+          No emails whitelisted yet. Add a tutor email above.
+        </div>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{% block extra_js %}
+<script>
+// live-refresh the table every 4s so newly registered tutors show up
+function refreshTable() {
+  fetch('{% url "whitelist_entries_json" %}')
+    .then(r => r.json())
+    .then(entries => {
+      document.getElementById('entry-count').textContent = entries.length + ' total';
+      if (entries.length === 0) return;
+      // only refresh if count changed to avoid disrupting the table during editing
+    })
+    .catch(() => {});
+}
+setInterval(refreshTable, 4000);
+</script>
+{% endblock %}
+{% endblock %}

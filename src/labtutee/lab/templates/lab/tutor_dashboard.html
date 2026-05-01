@@ -1,0 +1,396 @@
+{% extends 'lab/base.html' %}
+{% block content %}
+
+<div id="resolve-flash" style="display:none; position:fixed; bottom:1.5rem; right:1.5rem;
+  background:var(--green); color:#fff; padding:.75rem 1.25rem; border-radius:8px;
+  font-weight:600; font-size:.875rem; box-shadow:0 4px 16px rgba(0,0,0,.2); z-index:9999;
+  align-items:center; gap:.5rem;">✓ Request resolved</div>
+
+<div class="page-header">
+  <div>
+    <h2>My Rooms</h2>
+    <div class="subtitle">Welcome back, {{ user.get_full_name|default:user.username }}</div>
+  </div>
+</div>
+
+<style>@keyframes spin { to { transform:rotate(360deg) } }</style>
+
+<div id="loading-spinner" style="text-align:center; padding:4rem 1rem; color:var(--gray-400);">
+  <div style="display:inline-block; width:2.5rem; height:2.5rem; border:3px solid var(--gray-200);
+              border-top-color:var(--blue); border-radius:50%; animation:spin .7s linear infinite; margin-bottom:1rem;"></div>
+  <div style="font-size:.9rem;">Loading your rooms…</div>
+</div>
+
+<div id="no-rooms-msg" class="empty-state" style="display:none;">
+  <div class="empty-icon">📭</div>
+  <h5>No rooms assigned</h5>
+  <p>Your lecturer will assign you to a room when a session starts.</p>
+</div>
+
+<div id="main-view" style="display:none;">
+  <div id="global-banner" style="display:none; align-items:center; gap:.75rem;
+       background:var(--amber-lt); border:1px solid #fcd34d; border-radius:var(--radius);
+       padding:.75rem 1.25rem; margin-bottom:1.25rem;">
+    <span>🔔</span>
+    <span style="font-weight:600; color:var(--amber);">
+      <span id="global-pending-count">0</span> pending request(s) across all rooms
+    </span>
+  </div>
+  <div id="room-tabs" style="display:flex; gap:.5rem; flex-wrap:wrap; margin-bottom:1.25rem;"></div>
+  <div id="room-panels"></div>
+</div>
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+const MY_USER_ID = {{ user.id }};
+let builtCodes   = '';
+const endsAtMap  = {};
+const charts     = {};   // code -> Chart instance
+
+function getCookie(n) { const v=document.cookie.match('(^|;) ?'+n+'=([^;]*)(;|$)'); return v?v[2]:null; }
+function postJSON(url) { return fetch(url,{method:'POST',headers:{'X-CSRFToken':getCookie('csrftoken'),'Content-Type':'application/x-www-form-urlencoded'}}).then(r=>r.json()); }
+
+function timeAgo(iso) {
+  const d = Math.floor((Date.now()-new Date(iso))/1000);
+  if (d<60)  return 'just now';
+  if (d<120) return '1 min ago';
+  return Math.floor(d/60)+' mins ago';
+}
+
+function showResolveFlash() {
+  const el = document.getElementById('resolve-flash');
+  el.style.display='flex';
+  setTimeout(()=>el.style.display='none', 2500);
+}
+
+// ── Panel HTML (mirrors room_view.html exactly) ──────────────────────────
+
+function panelHTML(code) {
+  return `
+  <div class="room-panel" id="panel-${code}" style="display:none;">
+
+    <!-- room info strip -->
+    <div class="card mb-4 p-3" style="border-left:4px solid var(--blue);">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:.5rem;">
+        <div>
+          <div id="pname-${code}" style="font-weight:700; font-size:1rem;"></div>
+          <div style="font-size:.8125rem; color:var(--gray-600); margin-top:.125rem;">
+            <span id="proom-${code}"></span> &nbsp;·&nbsp;
+            Code: <code id="pcode-${code}" style="font-size:.875rem;"></code>
+            <button id="pcopy-${code}" class="btn btn-sm btn-ghost"
+                    style="padding:1px 8px; font-size:.75rem; margin-left:.25rem;"
+                    onclick="copyCode('${code}')">Copy</button>
+          </div>
+          <div id="ptutors-${code}" style="display:flex; flex-wrap:wrap; gap:.25rem; margin-top:.375rem;"></div>
+        </div>
+        <div id="pcountdown-${code}" style="font-size:.8125rem; color:var(--amber); font-weight:600; display:none;"></div>
+      </div>
+    </div>
+
+    <!-- stat strip -->
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-md-3"><div class="stat-tile blue"><div class="stat-value" id="pstudents-${code}">—</div><div class="stat-label">Students Joined</div></div></div>
+      <div class="col-6 col-md-3"><div class="stat-tile amber"><div class="stat-value" id="ppending-${code}">—</div><div class="stat-label">Pending Requests</div></div></div>
+      <div class="col-6 col-md-3"><div class="stat-tile green"><div class="stat-value" id="presolved-${code}">—</div><div class="stat-label">Resolved</div></div></div>
+      <div class="col-6 col-md-3"><div class="stat-tile cyan"><div class="stat-value" id="pavg-${code}">—</div><div class="stat-label">Avg. Time (min)</div></div></div>
+    </div>
+
+    <!-- live requests -->
+    <div class="card mb-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span style="font-weight:700;">Live Requests</span>
+        <span class="pill pending" id="preqbadge-${code}">Loading…</span>
+      </div>
+      <div id="preqlist-${code}" style="min-height:60px;">
+        <div style="padding:2rem;text-align:center;color:var(--gray-400);font-size:.875rem;">Loading…</div>
+      </div>
+    </div>
+
+    <!-- students -->
+    <div class="card mb-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span style="font-weight:700;">Students in Room</span>
+        <span style="font-size:.8125rem; color:var(--gray-600);" id="pstubadge-${code}">—</span>
+      </div>
+      <div id="pstutable-${code}">
+        <div style="padding:2rem;text-align:center;color:var(--gray-400);font-size:.875rem;">Loading…</div>
+      </div>
+    </div>
+
+    <!-- analytics -->
+    <div class="card mb-4">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span style="font-weight:700;">Analytics</span>
+        <span style="font-size:.8125rem; color:var(--gray-400);">Updates every 10s</span>
+      </div>
+      <div class="card-body">
+        <div class="row g-4">
+
+          <div class="col-md-4 d-flex align-items-center justify-content-center">
+            <div style="width:100%;">
+              <canvas id="pchart-${code}" style="max-height:200px;"></canvas>
+              <div style="display:flex;justify-content:center;gap:1.5rem;margin-top:.875rem;">
+                <div style="display:flex;align-items:center;gap:.375rem;font-size:.8125rem;font-weight:600;color:var(--green);">
+                  <span style="width:10px;height:10px;border-radius:50%;background:#16a34a;display:inline-block;flex-shrink:0;"></span>Resolved
+                </div>
+                <div style="display:flex;align-items:center;gap:.375rem;font-size:.8125rem;font-weight:600;color:var(--amber);">
+                  <span style="width:10px;height:10px;border-radius:50%;background:#d97706;display:inline-block;flex-shrink:0;"></span>Pending
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-md-4">
+            <div class="section-title">Summary</div>
+            <div style="display:flex;flex-direction:column;gap:.5rem;">
+              <div style="display:flex;justify-content:space-between;padding:.5rem .75rem;background:var(--gray-50);border-radius:7px;font-size:.875rem;">
+                <span style="color:var(--gray-600);">Total Requests</span>
+                <strong id="patotal-${code}">—</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;padding:.5rem .75rem;background:var(--green-lt);border-radius:7px;font-size:.875rem;">
+                <span style="color:var(--green);">Resolved</span>
+                <strong style="color:var(--green);" id="paresvd-${code}">—</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;padding:.5rem .75rem;background:var(--amber-lt);border-radius:7px;font-size:.875rem;">
+                <span style="color:var(--amber);">Pending</span>
+                <strong style="color:var(--amber);" id="papend-${code}">—</strong>
+              </div>
+              <div style="display:flex;justify-content:space-between;padding:.5rem .75rem;background:var(--cyan-lt);border-radius:7px;font-size:.875rem;">
+                <span style="color:var(--cyan);">Avg. Resolution</span>
+                <strong style="color:var(--cyan);" id="paavg-${code}">—</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="col-md-4">
+            <div class="section-title">Tutor Assists</div>
+            <div id="patutors-${code}">
+              <p style="color:var(--gray-400);font-size:.875rem;">No resolutions yet.</p>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+  </div>`;
+}
+
+// ── Build / rebuild panels when room set changes ──────────────────────────
+
+function buildPanels(rooms) {
+  const tabsEl   = document.getElementById('room-tabs');
+  const panelsEl = document.getElementById('room-panels');
+  const prevCode = document.querySelector('#room-tabs button[data-active="1"]')?.dataset.code;
+
+  // destroy old charts
+  Object.values(charts).forEach(c => c.destroy());
+  Object.keys(charts).forEach(k => delete charts[k]);
+
+  tabsEl.innerHTML   = '';
+  panelsEl.innerHTML = '';
+  tabsEl.style.display = rooms.length > 1 ? 'flex' : 'none';
+
+  rooms.forEach(room => {
+    // tab button
+    const tab = document.createElement('button');
+    tab.type='button'; tab.id=`tab-${room.code}`; tab.dataset.code=room.code;
+    tab.innerHTML=`
+      <span style="font-weight:700;">${room.session_name}</span>
+      <span style="font-size:.78rem;color:var(--gray-600);margin-left:.35rem;">· Room ${room.room_number}</span>
+      <code style="font-size:.72rem;margin-left:.4rem;background:var(--gray-100);border:1px solid var(--gray-200);
+                   padding:1px 6px;border-radius:4px;color:var(--blue);">${room.code}</code>
+      <span id="tbadge-${room.code}" style="display:inline-flex;align-items:center;justify-content:center;
+            min-width:20px;height:20px;padding:0 5px;background:var(--amber);color:#fff;
+            border-radius:20px;font-size:.7rem;font-weight:700;margin-left:.5rem;visibility:hidden;">0</span>`;
+    tab.style.cssText='display:flex;align-items:center;background:#fff;border:2px solid var(--gray-200);border-radius:var(--radius);padding:.5rem 1rem;cursor:pointer;transition:all .15s;font-size:.875rem;';
+    tab.onclick=()=>switchTab(room.code);
+    tabsEl.appendChild(tab);
+
+    // panel
+    panelsEl.insertAdjacentHTML('beforeend', panelHTML(room.code));
+
+    // populate static fields
+    document.getElementById(`pname-${room.code}`).textContent   = room.session_name;
+    document.getElementById(`proom-${room.code}`).textContent   = 'Room ' + room.room_number;
+    document.getElementById(`pcode-${room.code}`).textContent   = room.code;
+    document.getElementById(`ptutors-${room.code}`).innerHTML   = room.tutors.map(n=>
+      `<span style="background:var(--blue-lt);color:var(--blue);border-radius:20px;padding:2px 8px;font-size:.7rem;font-weight:600;">${n}</span>`
+    ).join('');
+
+    // init chart
+    const canvas = document.getElementById(`pchart-${room.code}`);
+    charts[room.code] = new Chart(canvas, {
+      type:'doughnut',
+      data:{ labels:['Resolved','Pending'], datasets:[{data:[0,0],backgroundColor:['#16a34a','#d97706'],borderWidth:0,hoverOffset:4}] },
+      options:{ cutout:'70%', plugins:{ legend:{ display:false } } }
+    });
+  });
+
+  switchTab(prevCode && rooms.find(r=>r.code===prevCode) ? prevCode : rooms[0].code);
+  builtCodes = rooms.map(r=>r.code).sort().join(',');
+}
+
+function switchTab(code) {
+  document.querySelectorAll('#room-tabs button').forEach(btn=>{
+    const on=btn.dataset.code===code;
+    btn.dataset.active=on?'1':'0';
+    btn.style.borderColor=on?'var(--blue)':'var(--gray-200)';
+    btn.style.boxShadow=on?'0 0 0 3px var(--blue-lt)':'none';
+    btn.style.background=on?'var(--blue-lt)':'#fff';
+  });
+  document.querySelectorAll('.room-panel').forEach(p=>p.style.display=p.id===`panel-${code}`?'':'none');
+}
+
+function setBadge(code,n) {
+  const b=document.getElementById(`tbadge-${code}`);
+  if(b){b.textContent=n;b.style.visibility=n>0?'visible':'hidden';}
+}
+
+function updateGlobalBanner(rooms) {
+  const total=rooms.reduce((s,r)=>s+(r.pending_count||0),0);
+  const el=document.getElementById('global-banner');
+  document.getElementById('global-pending-count').textContent=total;
+  el.style.display=(total>0&&rooms.length>1)?'flex':'none';
+}
+
+function copyCode(code) {
+  const btn=document.getElementById(`pcopy-${code}`);
+  navigator.clipboard.writeText(code).then(()=>{
+    btn.textContent='Copied!'; btn.style.color='var(--green)';
+    setTimeout(()=>{btn.textContent='Copy';btn.style.color='';},1800);
+  });
+}
+
+// ── Per-room data fetchers ────────────────────────────────────────────────
+
+function fetchRequests(code) {
+  fetch(`/api/room/${code}/requests/`).then(r=>r.json()).then(data=>{
+    const list  = document.getElementById(`preqlist-${code}`);
+    const badge = document.getElementById(`preqbadge-${code}`);
+    if(!list) return;
+    document.getElementById(`ppending-${code}`).textContent = data.length;
+    badge.textContent = data.length+' pending';
+    setBadge(code, data.length);
+
+    if(!data.length) {
+      list.innerHTML=`<div style="padding:2.5rem;text-align:center;">
+        <div style="font-size:2rem;margin-bottom:.5rem;">✅</div>
+        <div style="font-weight:600;color:var(--green);margin-bottom:.25rem;">All clear!</div>
+        <div style="font-size:.875rem;color:var(--gray-400);">No pending requests right now.</div>
+      </div>`;
+      return;
+    }
+    list.innerHTML=data.map(req=>{
+      const cl=req.claimed_by, isMine=cl&&cl.user_id===MY_USER_ID;
+      const btn=!cl
+        ?`<button class="btn btn-sm btn-primary" onclick="claimReq('${code}',${req.id})">Claim</button>`
+        :isMine
+          ?`<span style="display:flex;gap:.375rem;">
+             <button class="btn btn-sm btn-success" onclick="resolveReq('${code}',${req.id})">✓ Resolve</button>
+             <button class="btn btn-sm btn-ghost" onclick="unclaimReq('${code}',${req.id})" style="color:var(--gray-600);">Unclaim</button>
+           </span>`
+          :`<span style="font-size:.8125rem;color:var(--gray-400);">Claimed by ${cl.name}</span>`;
+      const tag=cl?`<span style="font-size:.75rem;font-weight:600;padding:2px 8px;border-radius:5px;margin-left:8px;
+          background:${isMine?'var(--blue-lt)':'var(--gray-100)'};color:${isMine?'var(--blue)':'var(--gray-600)'};">
+          ${isMine?'You':cl.name}</span>`:'';
+      return `<div style="padding:.875rem 1.25rem;border-bottom:1px solid var(--gray-200);display:flex;justify-content:space-between;align-items:center;gap:1rem;">
+        <div>
+          <span style="font-weight:700;">${req.student_name}</span>
+          <span style="color:var(--gray-600);font-size:.875rem;margin-left:.5rem;">Seat ${req.seat_number}</span>
+          ${tag}
+          <div style="font-size:.75rem;color:var(--gray-400);margin-top:.2rem;">${timeAgo(req.raised_at)}</div>
+        </div>
+        <div>${btn}</div>
+      </div>`;
+    }).join('');
+  });
+}
+
+function fetchStudents(code) {
+  fetch(`/api/room/${code}/students/`).then(r=>r.json()).then(data=>{
+    const wrap=document.getElementById(`pstutable-${code}`);
+    const badge=document.getElementById(`pstubadge-${code}`);
+    if(!wrap) return;
+    document.getElementById(`pstudents-${code}`).textContent=data.length;
+    badge.textContent=data.length+' joined';
+    if(!data.length){wrap.innerHTML='<p style="padding:2rem;text-align:center;color:var(--gray-400);font-size:.875rem;margin:0;">No students yet.</p>';return;}
+    wrap.innerHTML=`<table class="table mb-0"><thead><tr><th>Name</th><th>Seat</th><th class="text-center">Requests</th><th class="text-center">Resolved</th></tr></thead><tbody>
+      ${data.map(s=>`<tr><td style="font-weight:600;">${s.name}</td><td>${s.seat_number}</td>
+        <td class="text-center"><span style="font-size:.8125rem;font-weight:600;padding:2px 8px;border-radius:5px;background:${s.request_count>0?'var(--amber-lt)':'var(--gray-100)'};color:${s.request_count>0?'var(--amber)':'var(--gray-600)'};">${s.request_count}</span></td>
+        <td class="text-center"><span style="font-size:.8125rem;font-weight:600;padding:2px 8px;border-radius:5px;background:${s.resolved_count>0?'var(--green-lt)':'var(--gray-100)'};color:${s.resolved_count>0?'var(--green)':'var(--gray-600)'};">${s.resolved_count}</span></td>
+      </tr>`).join('')}</tbody></table>`;
+  });
+}
+
+function fetchAnalytics(code) {
+  fetch(`/api/room/${code}/analytics/`).then(r=>r.json()).then(a=>{
+    if(!document.getElementById(`presolved-${code}`)) return;
+    document.getElementById(`presolved-${code}`).textContent = a.resolved_requests;
+    document.getElementById(`pavg-${code}`).textContent      = a.average_resolution_time;
+    document.getElementById(`patotal-${code}`).textContent   = a.total_requests;
+    document.getElementById(`paresvd-${code}`).textContent   = a.resolved_requests;
+    document.getElementById(`papend-${code}`).textContent    = a.unresolved_requests;
+    document.getElementById(`paavg-${code}`).textContent     = a.average_resolution_time+' min';
+    if(charts[code]) {
+      charts[code].data.datasets[0].data=[a.resolved_requests, a.unresolved_requests];
+      charts[code].update();
+    }
+    const ts=document.getElementById(`patutors-${code}`);
+    if(ts) ts.innerHTML = a.tutor_stats&&a.tutor_stats.length
+      ? a.tutor_stats.map(t=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:.5rem .75rem;background:var(--gray-50);border-radius:7px;margin-bottom:.375rem;font-size:.875rem;">
+          <span style="font-weight:600;">${t.name}</span><span class="pill active">${t.resolved}</span></div>`).join('')
+      : '<p style="color:var(--gray-400);font-size:.875rem;">No resolutions yet.</p>';
+  });
+}
+
+function tickCountdown(code) {
+  const endsAt=endsAtMap[code]; if(!endsAt)return;
+  const el=document.getElementById(`pcountdown-${code}`); if(!el)return;
+  const diff=endsAt-new Date();
+  el.style.display='';
+  if(diff<=0){el.textContent='⏱ Ending soon…';return;}
+  const m=Math.floor(diff/60000),s=Math.floor((diff%60000)/1000);
+  el.textContent=`⏱ Ends at ${endsAt.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})} (${m}m ${s}s)`;
+}
+
+function claimReq(code,id){postJSON(`/claim/${id}/`).then(d=>{if(d.success)fetchRequests(code);else alert(d.error);});}
+function unclaimReq(code,id){postJSON(`/unclaim/${id}/`).then(d=>{if(d.success)fetchRequests(code);else alert(d.error);});}
+function resolveReq(code,id){postJSON(`/resolve/${id}/`).then(d=>{if(d.success){fetchRequests(code);fetchAnalytics(code);showResolveFlash();}else alert(d.error);});}
+
+// ── Main poll ─────────────────────────────────────────────────────────────
+
+function refreshDashboard() {
+  fetch('/api/tutor/rooms/').then(r=>r.json()).then(rooms=>{
+    const spinner  = document.getElementById('loading-spinner');
+    const noMsg    = document.getElementById('no-rooms-msg');
+    const mainView = document.getElementById('main-view');
+    if(spinner) spinner.style.display='none';
+
+    if(!rooms.length){
+      mainView.style.display='none'; noMsg.style.display='';
+      builtCodes=''; return;
+    }
+    noMsg.style.display='none'; mainView.style.display='';
+
+    const codes=rooms.map(r=>r.code).sort().join(',');
+    if(codes!==builtCodes) buildPanels(rooms);
+
+    rooms.forEach(room=>{
+      if(room.ends_at){ endsAtMap[room.code]=new Date(room.ends_at); tickCountdown(room.code); }
+      setBadge(room.code, room.pending_count);
+      fetchRequests(room.code);
+      fetchStudents(room.code);
+      fetchAnalytics(room.code);
+    });
+    updateGlobalBanner(rooms);
+  });
+}
+
+setInterval(refreshDashboard, 5000);
+setInterval(()=>Object.keys(endsAtMap).forEach(tickCountdown), 1000);
+refreshDashboard();
+</script>
+{% endblock %}
+{% endblock %}

@@ -1,0 +1,203 @@
+{% extends 'lab/base.html' %}
+{% block content %}
+<div style="max-width:460px; margin:1.5rem auto;">
+
+  <!-- room info strip -->
+  <div class="card p-3 mb-3" style="border-left:4px solid var(--blue);">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div style="font-weight:700; font-size:1rem;">{{ student.name }}</div>
+        <div style="font-size:.8125rem; color:var(--gray-600);">
+          Seat {{ student.seat_number }} &nbsp;·&nbsp;
+          {{ room.session.session_name }} — Room {{ room.room_number }}
+        </div>
+        <div style="margin-top:.375rem; display:flex; align-items:center; gap:.5rem;">
+          <span style="font-size:.8125rem; color:var(--gray-600);">Room code:</span>
+          <code style="font-size:.875rem; letter-spacing:.05em;">{{ room.code }}</code>
+          <button onclick="copyRoomCode()" id="copy-code-btn"
+                  style="background:none; border:none; cursor:pointer; font-size:.75rem;
+                         color:var(--blue); font-weight:600; padding:0;">Copy</button>
+        </div>
+      </div>
+      <span class="pill active" id="room-status-pill">Active</span>
+    </div>
+  </div>
+
+  <!-- hand card -->
+  <div class="card p-4 text-center" id="hand-card">
+
+    <!-- Hand down (default / after resolve) -->
+    <div id="hand-down-ui" {% if not can_raise_hand %}style="display:none;"{% endif %}>
+      <div style="font-size:3rem; margin-bottom:1rem;">✋</div>
+      <h5 style="font-weight:700; margin-bottom:.375rem;">Need help?</h5>
+      <p style="color:var(--gray-600); font-size:.9rem; margin-bottom:1.5rem;">
+        Tap below and a tutor will come to your seat.
+      </p>
+      <button class="btn btn-success btn-lg w-100 mb-3" onclick="raiseHand()" id="raise-btn">
+        Raise Hand
+      </button>
+      <form method="post" action="{% url 'leave_room' room.code student.id %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-ghost w-100"
+                onclick="return confirm('Are you sure you want to leave this room?')">
+          Leave Room
+        </button>
+      </form>
+    </div>
+
+    <!-- Hand raised — waiting -->
+    <div id="hand-raised-ui" {% if can_raise_hand %}style="display:none;"{% endif %}>
+      <div style="font-size:3rem; margin-bottom:1rem; animation: pulse 1.5s ease-in-out infinite;">✋</div>
+      <h5 style="font-weight:700; color:var(--amber); margin-bottom:.375rem;">Hand Raised</h5>
+      <p style="color:var(--gray-600); font-size:.9rem; margin-bottom:.75rem;">
+        Waiting for a tutor…
+      </p>
+      <button class="btn btn-ghost w-100 mb-2" onclick="lowerHand()">Lower Hand</button>
+    </div>
+
+    <!-- Hand claimed — tutor on the way -->
+    <div id="hand-claimed-ui" style="display:none;">
+      <div style="font-size:3rem; margin-bottom:1rem;">🏃</div>
+      <h5 style="font-weight:700; color:var(--blue); margin-bottom:.375rem;">Tutor On The Way</h5>
+      <p style="color:var(--gray-600); font-size:.9rem; margin-bottom:.5rem;">
+        Please wait at your seat.
+      </p>
+      <div id="claimed-by-name"
+           style="display:inline-block; background:var(--blue-lt); color:var(--blue);
+                  border-radius:20px; padding:4px 14px; font-size:.875rem; font-weight:600;
+                  margin-bottom:.75rem;">
+      </div>
+      <br>
+      <button class="btn btn-ghost w-100" onclick="lowerHand()">Cancel Request</button>
+    </div>
+
+    <!-- Session ended -->
+    <div id="session-ended-ui" style="display:none;">
+      <div style="font-size:3rem; margin-bottom:1rem; opacity:.4;">🔒</div>
+      <h5 style="font-weight:700; color:var(--gray-600); margin-bottom:.375rem;">Session Ended</h5>
+      <p style="color:var(--gray-600); font-size:.875rem; margin-bottom:1.25rem;">
+        This lab session has been closed.
+      </p>
+      <form method="post" action="{% url 'leave_room' room.code student.id %}">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-ghost w-100">Leave Room</button>
+      </form>
+    </div>
+
+  </div>
+
+  <!-- resolved toast -->
+  <div id="resolved-toast" style="
+    display:none; position:fixed; bottom:1.5rem; left:50%; transform:translateX(-50%);
+    background:var(--green); color:#fff; padding:.75rem 1.5rem; border-radius:8px;
+    font-weight:600; font-size:.875rem; box-shadow:0 4px 16px rgba(0,0,0,.2); z-index:9999;
+    white-space:nowrap;">
+    ✓ A tutor has resolved your request
+  </div>
+
+</div>
+
+<style>
+@keyframes pulse {
+  0%,100% { transform:scale(1); }
+  50%      { transform:scale(1.12); }
+}
+</style>
+
+{% block extra_js %}
+<script>
+  const ROOM_CODE    = '{{ room.code }}';
+  const STUDENT_NAME = '{{ student.name|escapejs }}';
+  const SEAT_NUMBER  = '{{ student.seat_number|escapejs }}';
+  let handIsRaised   = {{ can_raise_hand|yesno:"false,true" }};
+
+  function copyRoomCode() {
+    navigator.clipboard.writeText(ROOM_CODE).then(() => {
+      const btn = document.getElementById('copy-code-btn');
+      btn.textContent = 'Copied!';
+      btn.style.color = 'var(--green)';
+      setTimeout(() => { btn.textContent = 'Copy'; btn.style.color = 'var(--blue)'; }, 1800);
+    });
+  }
+
+  function showHandDown() {
+    document.getElementById('hand-down-ui').style.display    = '';
+    document.getElementById('hand-raised-ui').style.display  = 'none';
+    document.getElementById('hand-claimed-ui').style.display = 'none';
+    const btn = document.getElementById('raise-btn');
+    if (btn) btn.disabled = false;
+    handIsRaised = false;
+  }
+
+  function showHandRaised() {
+    document.getElementById('hand-down-ui').style.display    = 'none';
+    document.getElementById('hand-raised-ui').style.display  = '';
+    document.getElementById('hand-claimed-ui').style.display = 'none';
+    handIsRaised = true;
+  }
+
+  function showHandClaimed(tutorName) {
+    document.getElementById('hand-down-ui').style.display    = 'none';
+    document.getElementById('hand-raised-ui').style.display  = 'none';
+    document.getElementById('hand-claimed-ui').style.display = '';
+    document.getElementById('claimed-by-name').textContent   = tutorName + ' is on the way';
+    handIsRaised = true;
+  }
+
+  function showSessionEnded() {
+    ['hand-down-ui','hand-raised-ui','hand-claimed-ui'].forEach(id =>
+      document.getElementById(id).style.display = 'none'
+    );
+    document.getElementById('session-ended-ui').style.display = '';
+    const pill = document.getElementById('room-status-pill');
+    pill.className = 'pill ended'; pill.textContent = 'Ended';
+    // reload after 2s so the full ended summary renders server-side
+    setTimeout(() => location.reload(), 2000);
+  }
+
+  function showToast() {
+    const t = document.getElementById('resolved-toast');
+    t.style.display = 'block';
+    setTimeout(() => t.style.display = 'none', 3500);
+  }
+
+  function raiseHand() {
+    document.getElementById('raise-btn').disabled = true;
+    fetch("{% url 'student_hand_action' room.code student.id %}", {
+      method: 'POST',
+      headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'action=raise_hand'
+    }).then(r => r.json()).then(d => {
+      if (d.success) showHandRaised();
+      else document.getElementById('raise-btn').disabled = false;
+    });
+  }
+
+  function lowerHand() {
+    fetch("{% url 'student_hand_action' room.code student.id %}", {
+      method: 'POST',
+      headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'action=lower_hand'
+    }).then(r => r.json()).then(d => { if (d.success) showHandDown(); });
+  }
+
+  function poll() {
+    fetch(`/room/${ROOM_CODE}/status/`).then(r => r.json()).then(d => {
+      if (!d.is_active) { showSessionEnded(); return; }
+      if (handIsRaised) {
+        fetch(`/api/room/${ROOM_CODE}/requests/`).then(r => r.json()).then(reqs => {
+          const myReq = reqs.find(r =>
+            r.student_name === STUDENT_NAME && r.seat_number === SEAT_NUMBER
+          );
+          if (!myReq) { showHandDown(); showToast(); }
+          else if (myReq.claimed_by) { showHandClaimed(myReq.claimed_by.name); }
+          else { showHandRaised(); }
+        });
+      }
+    });
+  }
+
+  setInterval(poll, 5000);
+</script>
+{% endblock %}
+{% endblock %}

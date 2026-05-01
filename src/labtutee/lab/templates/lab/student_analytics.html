@@ -1,0 +1,120 @@
+{% extends 'lab/base.html' %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <a href="{% url 'lecturer_dashboard' %}" class="back-link">← Back to Sessions</a>
+    <h2>Student Analytics</h2>
+    <div class="subtitle">Track attendance and help requests across your lab sessions</div>
+  </div>
+  {% if student_stats %}
+    <a href="{% url 'download_student_analytics_csv' %}{% if filter_session_id %}?session={{ filter_session_id }}{% endif %}"
+       class="btn btn-download">⬇ Download CSV</a>
+  {% endif %}
+</div>
+
+<!-- Session filter -->
+<div class="card p-3 mb-4" style="background:var(--gray-50);">
+  <form method="get" class="d-flex align-items-end gap-3 flex-wrap">
+    <div>
+      <label class="form-label mb-1">Filter by Session</label>
+      <select name="session" class="form-control" style="min-width:220px;">
+        <option value="">All Sessions</option>
+        {% for s in all_sessions %}
+          <option value="{{ s.id }}" {% if filter_session_id == s.id|stringformat:"s" %}selected{% endif %}>
+            {{ s.session_name }} — {{ s.created_at|date:"d M Y" }}
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit" class="btn btn-primary">Apply</button>
+    {% if filter_session_id %}
+      <a href="{% url 'student_analytics' %}" class="btn btn-ghost">Clear</a>
+    {% endif %}
+  </form>
+</div>
+
+{% if student_stats %}
+
+<!-- Summary stats -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="stat-tile blue"><div class="stat-value">{{ student_stats|length }}</div><div class="stat-label">Students Tracked</div></div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="stat-tile amber">
+      <div class="stat-value">{{ student_stats|length }}</div>
+      <div class="stat-label">With Accounts</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="stat-tile green">
+      <div class="stat-value">{{ total_requests }}</div>
+      <div class="stat-label">Total Requests</div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span style="font-weight:700;">Students</span>
+    <span style="font-size:.8125rem; color:var(--gray-600);">Sorted by most requests</span>
+  </div>
+  <table class="table table-hover mb-0">
+    <thead>
+      <tr>
+        <th>Student</th>
+        <th>ID</th>
+        <th>Degree</th>
+        <th class="text-center">Sessions</th>
+        <th class="text-center">Requests</th>
+        <th class="text-center">Resolved</th>
+        <th class="text-center">Total Time (min)</th>
+        <th class="text-center">Avg Time (min)</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for s in student_stats %}
+      <tr>
+        <td>
+          <div style="font-weight:600;">{{ s.user.get_full_name|default:s.user.username }}</div>
+          <div style="font-size:.75rem; color:var(--gray-400);">{{ s.user.email }}</div>
+        </td>
+        <td style="color:var(--gray-600);">{{ s.student_id }}</td>
+        <td style="font-size:.8125rem; color:var(--gray-600);">{{ s.degree }}</td>
+        <td class="text-center"><span style="font-weight:600;">{{ s.sessions }}</span></td>
+        <td class="text-center">
+          <span style="background:{% if s.requests > 3 %}var(--amber-lt){% else %}var(--gray-100){% endif %};
+                       color:{% if s.requests > 3 %}var(--amber){% else %}var(--gray-600){% endif %};
+                       font-weight:700; padding:2px 8px; border-radius:5px; font-size:.8125rem;">
+            {{ s.requests }}
+          </span>
+        </td>
+        <td class="text-center">
+          <span style="background:{% if s.resolved > 0 %}var(--green-lt){% else %}var(--gray-100){% endif %};
+                       color:{% if s.resolved > 0 %}var(--green){% else %}var(--gray-600){% endif %};
+                       font-weight:700; padding:2px 8px; border-radius:5px; font-size:.8125rem;">
+            {{ s.resolved }}
+          </span>
+        </td>
+        <td class="text-center" style="color:var(--cyan); font-weight:600;">{{ s.total_mins }}</td>
+        <td class="text-center" style="color:var(--cyan); font-weight:600;">{{ s.avg_time }}</td>
+        <td class="text-center">
+          <a href="{% url 'student_detail' s.user.id %}" class="btn btn-sm btn-ghost">View</a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% else %}
+<div class="empty-state">
+  <div class="empty-icon">📊</div>
+  <h5>No student data yet</h5>
+  <p>Students need registered accounts and must join at least one of your rooms for stats to appear here.</p>
+</div>
+{% endif %}
+
+{% endblock %}

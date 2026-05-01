@@ -1,0 +1,463 @@
+{% extends 'lab/base.html' %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <h2>⚙️ Site Administration</h2>
+    <div class="subtitle">Manage users, degrees, whitelist, and sessions</div>
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3"><div class="stat-tile blue"><div class="stat-value">{{ lecturers.count }}</div><div class="stat-label">Lecturers</div></div></div>
+  <div class="col-6 col-md-3"><div class="stat-tile green"><div class="stat-value">{{ tutors.count }}</div><div class="stat-label">Tutors</div></div></div>
+  <div class="col-6 col-md-3"><div class="stat-tile cyan"><div class="stat-value">{{ students.count }}</div><div class="stat-label">Students</div></div></div>
+  <div class="col-6 col-md-3"><div class="stat-tile amber"><div class="stat-value">{{ sessions.count }}</div><div class="stat-label">Sessions</div></div></div>
+</div>
+
+<div class="row g-4 mb-4">
+
+  <!-- ── Left column ── -->
+  <div class="col-lg-6">
+
+    <!-- Lecturers -->
+    <div class="card mb-4">
+      <div class="card-header">
+        <span style="font-weight:700;">Lecturers</span>
+        <span style="font-size:.8125rem; color:var(--gray-600); margin-left:.5rem;">{{ lecturers.count }}</span>
+      </div>
+      {% if lecturers %}
+      <table class="table mb-0" style="font-size:.8125rem;">
+        <thead><tr><th>Name</th><th>Email</th><th class="text-center">Sessions</th><th></th></tr></thead>
+        <tbody>
+          {% for lec in lecturers %}
+          <tr>
+            <td style="font-weight:600;">{{ lec.get_full_name|default:lec.username }}</td>
+            <td style="color:var(--gray-600);">{{ lec.email }}</td>
+            <td class="text-center">{{ lec.created_sessions.count }}</td>
+            <td class="text-center">
+              <a href="{% url 'admin_delete_user' lec.id %}"
+                 class="btn btn-sm btn-ghost" style="color:var(--red);border-color:#fca5a5;"
+                 onclick="return confirm('Delete {{ lec.get_full_name|default:lec.username }}?')">Delete</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+        <div class="card-body"><p style="color:var(--gray-400); font-size:.875rem; margin:0;">No lecturers registered yet.</p></div>
+      {% endif %}
+    </div>
+
+    <!-- Tutors -->
+    <div class="card">
+      <div class="card-header">
+        <span style="font-weight:700;">Tutors</span>
+        <span style="font-size:.8125rem; color:var(--gray-600); margin-left:.5rem;">{{ tutors.count }}</span>
+      </div>
+      {% if tutors %}
+      <table class="table mb-0" style="font-size:.8125rem;">
+        <thead><tr><th>Name</th><th>Email</th><th></th></tr></thead>
+        <tbody>
+          {% for tutor in tutors %}
+          <tr>
+            <td style="font-weight:600;">{{ tutor.get_full_name|default:tutor.username }}</td>
+            <td style="color:var(--gray-600);">{{ tutor.email }}</td>
+            <td class="text-center">
+              <a href="{% url 'admin_delete_user' tutor.id %}"
+                 class="btn btn-sm btn-ghost" style="color:var(--red);border-color:#fca5a5;"
+                 onclick="return confirm('Delete {{ tutor.get_full_name|default:tutor.username }}?')">Delete</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+        <div class="card-body"><p style="color:var(--gray-400); font-size:.875rem; margin:0;">No tutors registered yet.</p></div>
+      {% endif %}
+    </div>
+
+  </div>
+
+  <!-- ── Right column ── -->
+  <div class="col-lg-6">
+
+    <!-- Students -->
+    <div class="card mb-4">
+      <div class="card-header">
+        <span style="font-weight:700;">Students</span>
+        <span style="font-size:.8125rem; color:var(--gray-600); margin-left:.5rem;">{{ students.count }}</span>
+      </div>
+      {% if students %}
+      <table class="table mb-0" style="font-size:.8125rem;">
+        <thead><tr><th>Name</th><th>Student ID</th><th>Degree</th><th></th></tr></thead>
+        <tbody>
+          {% for stu in students %}
+          <tr>
+            <td style="font-weight:600;">{{ stu.get_full_name|default:stu.username }}</td>
+            <td style="color:var(--gray-600);">
+              {% if stu.student_profile %}{{ stu.student_profile.student_id }}{% else %}—{% endif %}
+            </td>
+            <td style="color:var(--gray-600); font-size:.8rem;">
+              {% if stu.student_profile.degree %}{{ stu.student_profile.degree.name }}{% else %}—{% endif %}
+            </td>
+            <td class="text-center">
+              <a href="{% url 'admin_delete_user' stu.id %}"
+                 class="btn btn-sm btn-ghost" style="color:var(--red);border-color:#fca5a5;"
+                 onclick="return confirm('Delete {{ stu.get_full_name|default:stu.username }}?')">Delete</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+        <div class="card-body"><p style="color:var(--gray-400); font-size:.875rem; margin:0;">No students registered yet.</p></div>
+      {% endif %}
+    </div>
+
+    <!-- Sessions -->
+    <div class="card">
+      <div class="card-header"><span style="font-weight:700;">All Sessions</span></div>
+      {% if sessions %}
+      <table class="table mb-0" style="font-size:.8125rem;">
+        <thead><tr><th>Session</th><th>Lecturer</th><th class="text-center">Rooms</th><th class="text-center">Status</th></tr></thead>
+        <tbody>
+          {% for session in sessions %}
+          <tr>
+            <td style="font-weight:500;">{{ session.session_name }}</td>
+            <td style="color:var(--gray-600);">{{ session.created_by.get_full_name|default:session.created_by.username }}</td>
+            <td class="text-center">{{ session.rooms.count }}</td>
+            <td class="text-center">
+              <span class="pill {% if session.is_active %}active{% else %}ended{% endif %}">
+                {% if session.is_active %}Active{% else %}Ended{% endif %}
+              </span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+        <div class="card-body"><p style="color:var(--gray-400); font-size:.875rem; margin:0;">No sessions yet.</p></div>
+      {% endif %}
+    </div>
+
+  </div>
+</div>
+
+<!-- ── Room Tutor Assignments (full width) ── -->
+{% if active_rooms %}
+<div class="card mb-4">
+  <div class="card-header">
+    <span style="font-weight:700;">Room Tutor Assignments</span>
+    <span style="font-size:.8125rem; color:var(--gray-600); margin-left:.5rem;">Active rooms only</span>
+  </div>
+  <table class="table mb-0" style="font-size:.8125rem;">
+    <thead>
+      <tr>
+        <th>Session</th>
+        <th>Room</th>
+        <th>Lecturer</th>
+        <th>Assigned Tutors</th>
+        <th class="text-center">Edit</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for room in active_rooms %}
+      <tr id="room-row-{{ room.code }}">
+        <td style="font-weight:500;">{{ room.session.session_name }}</td>
+        <td>{{ room.room_number }}</td>
+        <td style="color:var(--gray-600);">{{ room.session.created_by.get_full_name|default:room.session.created_by.username }}</td>
+        <td id="tutors-display-{{ room.code }}">
+          {% for t in room.tutors.all %}
+            <span style="background:var(--blue-lt);color:var(--blue);border-radius:20px;
+                         padding:2px 8px;font-size:.75rem;font-weight:600;margin-right:.25rem;">
+              {{ t.get_full_name|default:t.username }}
+            </span>
+          {% empty %}
+            <span style="color:var(--gray-400);">None</span>
+          {% endfor %}
+        </td>
+        <td class="text-center">
+          <button class="btn btn-sm btn-ghost"
+                  onclick="openTutorEdit('{{ room.code }}')">Edit</button>
+        </td>
+      </tr>
+      <tr id="edit-row-{{ room.code }}" style="display:none; background:var(--gray-50);">
+        <td colspan="5" style="padding:.75rem 1rem;">
+          <div style="font-size:.8125rem; font-weight:600; margin-bottom:.5rem;">
+            Assign tutors to {{ room.room_number }}:
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:.375rem; margin-bottom:.75rem;">
+            {% for tutor in tutors %}
+            <label style="display:flex; align-items:center; gap:.3rem; font-size:.8125rem;
+                           background:#fff; border:1px solid var(--gray-200); border-radius:6px;
+                           padding:.25rem .6rem; cursor:pointer;">
+              <input type="checkbox" class="tutor-check-{{ room.code }}"
+                     value="{{ tutor.id }}"
+                     {% if tutor in room.tutors.all %}checked{% endif %}>
+              {{ tutor.get_full_name|default:tutor.username }}
+            </label>
+            {% endfor %}
+          </div>
+          <div style="display:flex; gap:.5rem;">
+            <button class="btn btn-sm btn-primary"
+                    onclick="saveTutorAssignment('{{ room.code }}')">Save</button>
+            <button class="btn btn-sm btn-ghost"
+                    onclick="closeEdit('{{ room.code }}')">Cancel</button>
+          </div>
+          <div id="edit-msg-{{ room.code }}" style="font-size:.8125rem; margin-top:.5rem;"></div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
+
+<!-- ── Lecturer Whitelist (full width) ── -->
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span style="font-weight:700;">Lecturer Whitelist</span>
+    <span style="font-size:.8125rem; color:var(--gray-600);">
+      Only approved @dcu.ie addresses can register as lecturers
+    </span>
+  </div>
+  <div class="card-body" style="padding-bottom:.75rem;">
+    <form method="post" action="{% url 'admin_lecturer_whitelist_add' %}" class="mb-3">
+      {% csrf_token %}
+      <div class="row g-2 align-items-end">
+        <div class="col">
+          <label class="form-label">@dcu.ie email</label>
+          <input type="email" name="email" class="form-control"
+                 placeholder="lecturer@dcu.ie" required>
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-primary">Add</button>
+        </div>
+      </div>
+    </form>
+    {% if lecturer_whitelist %}
+    <table class="table mb-0" style="font-size:.8125rem;">
+      <thead>
+        <tr>
+          <th>Email</th>
+          <th class="text-center">Status</th>
+          <th class="text-center">Added</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for entry in lecturer_whitelist %}
+        <tr>
+          <td style="font-weight:500;">{{ entry.email }}</td>
+          <td class="text-center">
+            {% if entry.is_used %}
+              <span class="pill active">Registered</span>
+            {% else %}
+              <span class="pill pending">Pending</span>
+            {% endif %}
+          </td>
+          <td class="text-center" style="color:var(--gray-600);">
+            {{ entry.added_at|date:"d M Y" }}
+          </td>
+          <td class="text-center">
+            <a href="{% url 'admin_lecturer_whitelist_remove' entry.id %}"
+               class="btn btn-sm btn-ghost" style="color:var(--red);border-color:#fca5a5;"
+               onclick="return confirm('Remove {{ entry.email }}?')">Remove</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p style="color:var(--gray-400); font-size:.875rem; margin:0;">
+        No lecturer emails approved yet. Add a @dcu.ie address above before anyone can register as a lecturer.
+      </p>
+    {% endif %}
+  </div>
+</div>
+
+
+<!-- ── Tutor Whitelist (full width) ── -->
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span style="font-weight:700;">Tutor Whitelist</span>
+    <span style="font-size:.8125rem; color:var(--gray-600);" id="admin-wl-count">Loading…</span>
+  </div>
+  <div class="card-body" style="padding-bottom:.75rem;">
+    <form method="post" action="{% url 'admin_whitelist_add' %}" class="mb-3">
+      {% csrf_token %}
+      <div class="row g-2 align-items-end">
+        <div class="col">
+          <label class="form-label">@dcu.ie tutor email</label>
+          <input type="email" name="email" class="form-control" placeholder="tutorname@dcu.ie" required>
+        </div>
+        <div class="col-auto">
+          <label class="form-label">Assign to Lecturer</label>
+          <select name="lecturer_id" class="form-control" style="min-width:140px;">
+            <option value="">— All —</option>
+            {% for lec in lecturers %}
+              <option value="{{ lec.id }}">{{ lec.get_full_name|default:lec.username }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-primary">Add</button>
+        </div>
+      </div>
+    </form>
+    <div id="admin-wl-table">
+      <p style="color:var(--gray-400); font-size:.875rem; margin:0;">Loading…</p>
+    </div>
+  </div>
+</div>
+
+<!-- ── Degree Programmes (full width, bottom) ── -->
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span style="font-weight:700;">Degree Programmes</span>
+    <div style="display:flex; gap:.5rem; align-items:center;">
+      <span style="font-size:.8125rem; color:var(--gray-600);">{{ degrees.count }} total</span>
+      <form method="post" action="{% url 'admin_reset_degrees' %}" style="margin:0;"
+            onsubmit="return confirm('This will delete all existing degrees and load the full DCU list. Continue?')">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-sm btn-ghost" style="color:var(--amber);border-color:#fde68a;">
+          Reset to DCU Degrees
+        </button>
+      </form>
+    </div>
+  </div>
+  <div class="card-body" style="padding-bottom:.75rem;">
+    <form method="post" action="{% url 'admin_degree_add' %}" class="mb-3">
+      {% csrf_token %}
+      <div class="row g-2 align-items-end">
+        <div class="col">
+          <label class="form-label">{{ degree_form.name.label }}</label>
+          {{ degree_form.name }}
+        </div>
+        <div class="col-auto" style="padding-top:1.5rem;">
+          <button type="submit" class="btn btn-primary">Add</button>
+        </div>
+      </div>
+    </form>
+    {% if degrees %}
+    <table class="table mb-0" style="font-size:.8125rem;">
+      <thead><tr><th>Degree Name</th><th class="text-center">Status</th><th class="text-center">Actions</th></tr></thead>
+      <tbody>
+        {% for deg in degrees %}
+        <tr>
+          <td>{{ deg.name }}</td>
+          <td class="text-center">
+            <span class="pill {% if deg.is_active %}active{% else %}ended{% endif %}">
+              {% if deg.is_active %}Active{% else %}Inactive{% endif %}
+            </span>
+          </td>
+          <td class="text-center" style="white-space:nowrap;">
+            <a href="{% url 'admin_degree_toggle' deg.id %}"
+               class="btn btn-sm btn-ghost" style="margin-right:.25rem;">
+              {% if deg.is_active %}Deactivate{% else %}Activate{% endif %}
+            </a>
+            <a href="{% url 'admin_degree_delete' deg.id %}"
+               class="btn btn-sm btn-ghost" style="color:var(--red);border-color:#fca5a5;"
+               onclick="return confirm('Delete degree \'{{ deg.name }}\'?')">Delete</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      <p style="color:var(--gray-400); font-size:.875rem; margin:0;">No degrees yet. Add one above or click Reset to DCU Degrees.</p>
+    {% endif %}
+  </div>
+</div>
+
+{% block extra_js %}
+<script>
+function getCookie(n) {
+  const v = document.cookie.match('(^|;) ?' + n + '=([^;]*)(;|$)');
+  return v ? v[2] : null;
+}
+
+function openTutorEdit(code) {
+  document.getElementById('edit-row-' + code).style.display = '';
+}
+function closeEdit(code) {
+  document.getElementById('edit-row-' + code).style.display = 'none';
+  document.getElementById('edit-msg-' + code).textContent = '';
+}
+function saveTutorAssignment(code) {
+  const checks = document.querySelectorAll('.tutor-check-' + code + ':checked');
+  const ids = Array.from(checks).map(c => parseInt(c.value));
+  const msg = document.getElementById('edit-msg-' + code);
+  fetch('/site-admin/room/' + code + '/tutors/', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+    body: JSON.stringify({ tutor_ids: ids }),
+  })
+  .then(r => r.json())
+  .then(d => {
+    if (d.success) {
+      const disp = document.getElementById('tutors-display-' + code);
+      if (d.tutors.length === 0) {
+        disp.innerHTML = '<span style="color:var(--gray-400);">None</span>';
+      } else {
+        disp.innerHTML = d.tutors.map(t =>
+          `<span style="background:var(--blue-lt);color:var(--blue);border-radius:20px;
+                        padding:2px 8px;font-size:.75rem;font-weight:600;margin-right:.25rem;">
+            ${t.name}
+          </span>`
+        ).join('');
+      }
+      msg.style.color = 'var(--green)';
+      msg.textContent = 'Saved.';
+      setTimeout(() => closeEdit(code), 1000);
+    } else {
+      msg.style.color = 'var(--red)';
+      msg.textContent = 'Failed to save.';
+    }
+  });
+}
+
+function loadAdminWhitelist() {
+  fetch('{% url "admin_whitelist_json" %}')
+    .then(r => r.json())
+    .then(entries => {
+      document.getElementById('admin-wl-count').textContent = entries.length + ' entries';
+      const wrap = document.getElementById('admin-wl-table');
+      if (entries.length === 0) {
+        wrap.innerHTML = '<p style="color:var(--gray-400);font-size:.875rem;margin:0;">No entries yet.</p>';
+        return;
+      }
+      wrap.innerHTML = `<table class="table mb-0" style="font-size:.8125rem;">
+        <thead><tr><th>Email</th><th>Lecturer</th><th class="text-center">Status</th><th></th></tr></thead>
+        <tbody>
+          ${entries.map(e => `<tr>
+            <td style="font-weight:500;">${e.email}</td>
+            <td style="color:var(--gray-600);">
+              ${e.is_admin_owner
+                ? '<span style="color:var(--blue);font-weight:600;">All</span>'
+                : e.added_by}
+            </td>
+            <td class="text-center">
+              ${e.is_used
+                ? '<span class="pill active">Registered</span>'
+                : '<span class="pill pending">Pending</span>'}
+            </td>
+            <td class="text-center">
+              <a href="/site-admin/whitelist/${e.id}/remove/"
+                 class="btn btn-sm btn-ghost" style="color:var(--red);border-color:#fca5a5;"
+                 onclick="return confirm('Remove ${e.email}?')">Remove</a>
+            </td>
+          </tr>`).join('')}
+        </tbody>
+      </table>`;
+    });
+}
+
+loadAdminWhitelist();
+setInterval(loadAdminWhitelist, 4000);
+</script>
+{% endblock %}
+{% endblock %}

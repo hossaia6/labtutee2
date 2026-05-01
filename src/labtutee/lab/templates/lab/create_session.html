@@ -1,0 +1,196 @@
+{% extends 'lab/base.html' %}
+{% block content %}
+<div style="max-width:740px; margin:0 auto;">
+
+  <div class="page-header">
+    <div>
+      <a href="{% url 'lecturer_dashboard' %}" class="back-link">← Back to Sessions</a>
+      <h2>Create Lab Session</h2>
+      <div class="subtitle">Set the session name, timing, and add rooms with tutors.</div>
+    </div>
+  </div>
+
+  <div class="card p-4">
+    {% if form.non_field_errors %}
+      <div class="alert alert-danger mb-3">{{ form.non_field_errors }}</div>
+    {% endif %}
+
+    <form method="post" id="session-form">
+      {% csrf_token %}
+
+      <!-- Session Name -->
+      <div class="mb-2">
+        <label class="form-label">Session Name</label>
+        <input type="text" name="session_name" id="session-name-input" class="form-control"
+               placeholder="e.g. CSC1100_2026_W10" autocomplete="off"
+               value="{{ form.session_name.value|default:'' }}" required>
+        <div style="font-size:.75rem; color:var(--gray-400); margin-top:.35rem;">
+          Follow the convention: <code>MODULECODE_YEAR_WEEKNUM</code> — e.g. <code>CSC1097_2026_W12</code>
+        </div>
+        {% if form.session_name.errors %}
+          <div style="font-size:.8125rem; color:var(--red); margin-top:.25rem;">{{ form.session_name.errors }}</div>
+        {% endif %}
+      </div>
+
+      <!-- Previous session suggestions -->
+      {% if prev_sessions %}
+      <div id="suggestions-wrap" style="margin-bottom:1.25rem;">
+        <div style="font-size:.75rem; color:var(--gray-400); margin-bottom:.375rem;">Previous sessions (click to reuse):</div>
+        <div style="display:flex; flex-wrap:wrap; gap:.375rem;">
+          {% for s in prev_sessions %}
+            <button type="button" class="suggestion-chip"
+                    onclick="autofillSession(this)"
+                    style="background:var(--gray-100); border:1px solid var(--gray-200); border-radius:20px;
+                           padding:3px 12px; font-size:.8rem; cursor:pointer; color:var(--gray-800);
+                           font-weight:500; transition:background .15s;"
+                    onmouseover="this.style.background='var(--blue-lt)'; this.style.borderColor='#bfdbfe';"
+                    onmouseout="this.style.background='var(--gray-100)'; this.style.borderColor='var(--gray-200)';">
+              {{ s.name }}
+            </button>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
+
+      <!-- Timing row -->
+      <div class="row g-3 mb-4">
+        <div class="col-md-6">
+          <label class="form-label">Start Time <span style="color:var(--gray-400); font-weight:400;">(optional)</span></label>
+          <input type="datetime-local" name="starts_at" id="starts-at-input" class="form-control"
+                 value="{{ form.starts_at.value|default:'' }}">
+        </div>
+        <div class="col-md-6">
+          <label class="form-label">End Time <span style="color:var(--gray-400); font-weight:400;">(auto-closes session)</span></label>
+          <input type="datetime-local" name="ends_at" id="ends-at-input" class="form-control"
+                 value="{{ form.ends_at.value|default:'' }}">
+          {% if form.ends_at.errors %}
+            <div style="font-size:.8125rem; color:var(--red); margin-top:.25rem;">{{ form.ends_at.errors }}</div>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Rooms -->
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:.875rem;">
+        <div class="section-title" style="margin-bottom:0;">Rooms</div>
+        <button type="button" class="btn btn-sm btn-ghost" onclick="addRoom()">+ Add Room</button>
+      </div>
+
+      <div id="rooms-container"></div>
+
+      <button type="submit" class="btn btn-primary btn-lg w-100 mt-2">Create Session</button>
+    </form>
+  </div>
+</div>
+
+<!-- Room template — matches the session detail add-room style -->
+<template id="room-template">
+  <div class="room-block card p-3 mb-3" style="border:1px solid var(--gray-200);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:.75rem;">
+      <span style="font-weight:700; font-size:.9375rem;">Room <span class="room-index"></span></span>
+      <button type="button" class="btn btn-sm btn-ghost"
+              style="color:var(--red); border-color:#fca5a5;" onclick="removeRoom(this)">Remove</button>
+    </div>
+    <div class="row g-3 align-items-end">
+      <div class="col-md-3">
+        <label class="form-label">Room Number</label>
+        <input type="text" class="form-control" name="" placeholder="e.g. LG25" required>
+      </div>
+      <div class="col-md-9">
+        <label class="form-label">Assign Tutors</label>
+        <div style="border:1px solid var(--gray-200); border-radius:7px; padding:.5rem .75rem;
+                    background:#fff; max-height:110px; overflow-y:auto; display:flex; flex-wrap:wrap; gap:.375rem;">
+          {% for tutor in tutors %}
+            <label style="display:flex; align-items:center; gap:.375rem; font-size:.8125rem; cursor:pointer; white-space:nowrap;">
+              <input class="form-check-input tutor-cb" type="checkbox" value="{{ tutor.id }}" name="" style="margin:0;">
+              {{ tutor.get_full_name|default:tutor.username }}
+            </label>
+          {% empty %}
+            <span style="color:var(--gray-400); font-size:.8125rem;">No tutors registered yet.</span>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+{% block extra_js %}
+<script>
+  function fmtLocal(d) {
+    const pad = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  const PREV_SESSIONS = {{ prev_sessions_json|safe }};
+
+  let roomCount = 0;
+
+  function addRoom(roomNumber, selectedTutorIds) {
+    const clone = document.getElementById('room-template').content.cloneNode(true);
+    const i = roomCount;
+    clone.querySelector('.room-index').textContent = i + 1;
+    clone.querySelector('input[type=text]').name = `room_number_${i}`;
+    clone.querySelectorAll('.tutor-cb').forEach(cb => cb.name = `tutors_${i}`);
+    if (roomNumber) clone.querySelector('input[type=text]').value = roomNumber;
+    if (selectedTutorIds && selectedTutorIds.length) {
+      clone.querySelectorAll('.tutor-cb').forEach(cb => {
+        if (selectedTutorIds.includes(parseInt(cb.value))) cb.checked = true;
+      });
+    }
+    document.getElementById('rooms-container').appendChild(clone);
+    roomCount++;
+    reindex();
+  }
+
+  function removeRoom(btn) {
+    btn.closest('.room-block').remove();
+    reindex();
+  }
+
+  function reindex() {
+    document.querySelectorAll('.room-block').forEach((block, i) => {
+      block.querySelector('.room-index').textContent = i + 1;
+      block.querySelector('input[type=text]').name = `room_number_${i}`;
+      block.querySelectorAll('.tutor-cb').forEach(cb => cb.name = `tutors_${i}`);
+    });
+    roomCount = document.querySelectorAll('.room-block').length;
+  }
+
+  function autofillSession(btn) {
+    const name = btn.textContent.trim();
+    const session = PREV_SESSIONS.find(s => s.name === name);
+    if (!session) return;
+    document.querySelectorAll('.suggestion-chip').forEach(c => {
+      c.style.background = 'var(--gray-100)';
+      c.style.borderColor = 'var(--gray-200)';
+      c.style.fontWeight = '500';
+    });
+    btn.style.background = 'var(--blue-lt)';
+    btn.style.borderColor = '#3b82f6';
+    btn.style.fontWeight = '700';
+    document.getElementById('session-name-input').value = session.name;
+    const now   = new Date();
+    const plus2 = new Date(now.getTime() + 2 * 60 * 60 * 1000);
+    document.getElementById('starts-at-input').value = fmtLocal(now);
+    document.getElementById('ends-at-input').value   = fmtLocal(plus2);
+    document.getElementById('rooms-container').innerHTML = '';
+    roomCount = 0;
+    if (session.rooms && session.rooms.length) {
+      session.rooms.forEach(r => addRoom(r.room_number, r.tutor_ids));
+    } else {
+      addRoom();
+    }
+  }
+
+  // always update end time to +2h whenever start time changes
+  document.getElementById('starts-at-input').addEventListener('change', function() {
+    if (this.value) {
+      const d = new Date(this.value);
+      d.setHours(d.getHours() + 2);
+      document.getElementById('ends-at-input').value = fmtLocal(d);
+    }
+  });
+
+  addRoom();
+</script>
+{% endblock %}
+{% endblock %}

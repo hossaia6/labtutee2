@@ -1,0 +1,134 @@
+{% extends 'lab/base.html' %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <h2>My Sessions</h2>
+    <div class="subtitle">{{ user.get_full_name|default:user.username }}</div>
+  </div>
+  <div style="display:flex; gap:.5rem; align-items:center; flex-wrap:wrap;">
+    <div style="display:flex; border:1px solid var(--gray-200); border-radius:var(--radius); overflow:hidden;">
+      <a href="?sort=newest"
+         style="padding:.375rem .875rem; font-size:.8125rem; font-weight:600; text-decoration:none;
+                {% if sort != 'oldest' %}background:var(--blue); color:#fff;{% else %}background:#fff; color:var(--gray-600);{% endif %}">
+        Newest
+      </a>
+      <a href="?sort=oldest"
+         style="padding:.375rem .875rem; font-size:.8125rem; font-weight:600; text-decoration:none;
+                border-left:1px solid var(--gray-200);
+                {% if sort == 'oldest' %}background:var(--blue); color:#fff;{% else %}background:#fff; color:var(--gray-600);{% endif %}">
+        Oldest
+      </a>
+    </div>
+    <a href="{% url 'create_session' %}" class="btn btn-primary">+ New Session</a>
+  </div>
+</div>
+
+{% if not sessions %}
+<div class="empty-state">
+  <div class="empty-icon">📋</div>
+  <h5>No sessions yet</h5>
+  <p>Create your first lab session to get started.</p>
+</div>
+{% endif %}
+
+{% for session in sessions %}
+<div class="card mb-4">
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+      <div style="font-weight:700; font-size:1rem;">{{ session.session_name }}</div>
+      <div style="font-size:.8125rem; color:var(--gray-600);">
+        Created {{ session.created_at|date:"d M Y, H:i" }}
+        {% if session.starts_at %}
+          &nbsp;·&nbsp; {{ session.starts_at|date:"H:i" }} – {{ session.ends_at|date:"H:i" }}
+        {% endif %}
+      </div>
+    </div>
+    <div style="display:flex; gap:.5rem; align-items:center; flex-wrap:wrap;">
+      <span class="pill {% if session.is_active %}active{% else %}ended{% endif %}">
+        {% if session.is_active %}Active{% else %}Ended{% endif %}
+      </span>
+      <a href="{% url 'session_detail' session.id %}" class="btn btn-sm btn-ghost">View Details</a>
+      {% if session.is_active %}
+        <a href="{% url 'end_session' session.id %}" class="btn btn-sm btn-danger"
+           onclick="return confirm('End session \'{{ session.session_name }}\'?')">End Session</a>
+      {% endif %}
+      <a href="{% url 'delete_session' session.id %}" class="btn btn-sm btn-outline-danger"
+         onclick="return confirm('Permanently delete \'{{ session.session_name }}\'? All rooms, students and request data will be removed and cannot be undone.')">Delete</a>
+    </div>
+  </div>
+
+  <div class="card-body">
+    <div class="section-title">Rooms</div>
+    <div class="row g-2 row-cards">
+      {% for room in session.rooms.all %}
+      <div class="col-md-4 col-sm-6">
+        <div style="border:1px solid var(--gray-200); border-radius:var(--radius); padding:.875rem;
+                    background:{% if room.is_active %}#fff{% else %}var(--gray-50){% endif %}; height:100%; display:flex; flex-direction:column;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:.375rem;">
+            <span style="font-weight:700;">Room {{ room.room_number }}</span>
+            <span class="pill {% if room.is_active %}active{% else %}ended{% endif %}">
+              {% if room.is_active %}Active{% else %}Ended{% endif %}
+            </span>
+          </div>
+          <div style="font-size:.8125rem; color:var(--gray-600); margin-bottom:.375rem;">
+            Code: <code>{{ room.code }}</code>
+            <button onclick="copyCode('{{ room.code }}')" class="btn btn-sm btn-ghost copy-btn" data-code="{{ room.code }}" style="padding:1px 8px;font-size:.75rem;margin-left:.25rem;">Copy</button>
+          </div>
+          <div style="margin-bottom:.625rem; display:flex; flex-wrap:wrap; gap:.25rem; flex:1;">
+            {% for tutor in room.tutors.all %}
+              <span style="background:var(--blue-lt); color:var(--blue); border-radius:20px;
+                           padding:2px 8px; font-size:.7rem; font-weight:600;">
+                {{ tutor.get_full_name|default:tutor.username }}
+              </span>
+            {% empty %}
+              <span style="font-size:.75rem; color:var(--gray-400);">No tutors assigned</span>
+            {% endfor %}
+          </div>
+          <div style="font-size:.8125rem; color:var(--gray-600); margin-bottom:.75rem;">
+            <span data-room-stats="{{ room.code }}">{{ room.students.count }} student{{ room.students.count|pluralize }}</span>
+          </div>
+          <a href="{% url 'room_view' room.code %}"
+             class="btn btn-sm w-100 {% if room.is_active %}btn-primary{% else %}btn-ghost{% endif %}" style="margin-top:auto;">
+            {% if room.is_active %}Enter Room{% else %}View Summary{% endif %}
+          </a>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endfor %}
+
+{% block extra_js %}
+<script>
+function copyCode(code) {
+  navigator.clipboard.writeText(code).then(() => {
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      if (btn.dataset.code === code) {
+        btn.textContent = 'Copied!'; btn.style.color = 'var(--green)';
+        setTimeout(() => { btn.textContent = 'Copy'; btn.style.color = ''; }, 1800);
+      }
+    });
+  });
+}
+
+// poll every 5s and update student counts on room cards
+function pollDashboard() {
+  fetch('/api/lecturer/dashboard-stats/')
+    .then(r => r.json())
+    .then(data => {
+      Object.entries(data).forEach(([code, stats]) => {
+        const el = document.querySelector(`[data-room-stats="${code}"]`);
+        if (el) {
+          const s = stats.students;
+          el.textContent = s === 1 ? '1 student' : `${s} students`;
+        }
+      });
+    })
+    .catch(() => {});
+}
+setInterval(pollDashboard, 5000);
+</script>
+{% endblock %}
+{% endblock %}

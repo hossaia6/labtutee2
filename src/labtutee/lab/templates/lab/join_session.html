@@ -1,0 +1,43 @@
+{% extends 'lab/base.html' %}
+{% block content %}
+<div style="max-width:420px; margin:2rem auto;">
+  <div class="card p-4">
+    <h2 style="font-size:1.25rem; font-weight:700; margin-bottom:.25rem;">Join Your Lab Room</h2>
+    <p style="font-size:.875rem; color:var(--gray-600); margin-bottom:1.5rem;">
+      Enter the 6-digit code shown by your tutor or lecturer.
+    </p>
+
+    {% if error %}
+      <div class="alert alert-danger mb-3">{{ error }}</div>
+    {% endif %}
+
+    <form method="post">
+      {% csrf_token %}
+      <div class="mb-3">
+        <label class="form-label">Room Code</label>
+        <input type="text" name="room_code" class="form-control form-control-lg"
+               style="text-align:center; letter-spacing:.35em; font-weight:700; font-size:1.25rem;"
+               placeholder="· · · · · ·" maxlength="6" pattern="\d{6}" required autofocus>
+      </div>
+      {% if not user.is_authenticated %}
+      <div class="mb-3">
+        <label class="form-label">Your Name</label>
+        <input type="text" name="student_name" class="form-control" placeholder="First Last" required>
+      </div>
+      {% endif %}
+      <div class="mb-3">
+        <label class="form-label">Seat Number <span style="color:var(--gray-400); font-weight:400;">(1 – 100)</span></label>
+        <input type="number" name="seat_number" class="form-control"
+               placeholder="e.g. 14" min="1" max="100" required>
+      </div>
+      <button type="submit" class="btn btn-primary w-100 btn-lg mt-1">Join Room</button>
+    </form>
+
+    {% if not user.is_authenticated %}
+    <p style="text-align:center; font-size:.8125rem; color:var(--gray-600); margin-top:1rem; margin-bottom:0;">
+      Have a DCU account? <a href="{% url 'login' %}" style="color:var(--blue); font-weight:600;">Sign in</a> for a better experience
+    </p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

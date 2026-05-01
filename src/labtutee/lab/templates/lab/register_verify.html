@@ -1,0 +1,84 @@
+{% extends 'lab/base.html' %}
+{% block content %}
+<div style="max-width:500px; margin:2rem auto;">
+  <div class="card p-4">
+
+    <!-- Progress bar -->
+    <div style="display:flex; align-items:center; gap:.5rem; margin-bottom:1.5rem;">
+      <div style="width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+                  font-size:.8rem; font-weight:700;
+                  background:{% if code_verified %}var(--green){% else %}var(--blue){% endif %}; color:#fff;">
+        {% if code_verified %}✓{% else %}1{% endif %}
+      </div>
+      <div style="flex:1; height:2px; background:{% if code_verified %}var(--green){% else %}var(--gray-200){% endif %};"></div>
+      <div style="width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center;
+                  font-size:.8rem; font-weight:700;
+                  background:{% if code_verified %}var(--blue){% else %}var(--gray-200){% endif %};
+                  color:{% if code_verified %}#fff{% else %}var(--gray-400){% endif %};">2</div>
+    </div>
+
+    {% if not code_verified %}
+    <!-- Step 1: enter code -->
+    <h2 style="font-size:1.2rem; font-weight:700; margin-bottom:.25rem;">Check your email</h2>
+    <p style="font-size:.875rem; color:var(--gray-600); margin-bottom:1.5rem;">
+      We sent a 6-digit code to <strong>{{ email }}</strong>. It expires in 15 minutes.
+    </p>
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="verify_code">
+      <div class="mb-3">
+        <label class="form-label">{{ code_form.code.label }}</label>
+        {{ code_form.code }}
+        {% if code_form.code.errors %}
+          <div style="font-size:.8125rem; color:var(--red); margin-top:.25rem;">{{ code_form.code.errors }}</div>
+        {% endif %}
+      </div>
+      <button type="submit" class="btn btn-primary w-100 btn-lg">Verify Code</button>
+    </form>
+    <form method="post" style="margin-top:.75rem;">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="resend">
+      <button type="submit" class="btn btn-ghost w-100" style="font-size:.875rem;">
+        Didn't receive it? Resend code
+      </button>
+    </form>
+    <a href="{% url 'register' %}" style="display:block; text-align:center; font-size:.8125rem;
+       color:var(--gray-400); margin-top:.75rem; text-decoration:none;">
+      ← Use a different email
+    </a>
+
+    {% else %}
+    <!-- Step 2: complete details -->
+    <h2 style="font-size:1.2rem; font-weight:700; margin-bottom:.25rem;">Complete your account</h2>
+    <p style="font-size:.875rem; color:var(--gray-600); margin-bottom:1.5rem;">
+      Email verified ✓ &nbsp;·&nbsp; Registering as a
+      <strong style="color:{% if role == 'Lecturer' %}var(--amber){% elif role == 'Tutor' %}var(--green){% else %}var(--cyan){% endif %};">
+        {{ role }}
+      </strong>
+    </p>
+
+    <form method="post">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="complete">
+      {% for field in details_form %}
+        <div class="mb-3">
+          <label class="form-label">{{ field.label }}</label>
+          {{ field }}
+          {% if field.errors %}
+            <div style="font-size:.8125rem; color:var(--red); margin-top:.25rem;">{{ field.errors }}</div>
+          {% endif %}
+          {% if field.help_text %}
+            <div style="font-size:.75rem; color:var(--gray-400); margin-top:.25rem;">{{ field.help_text }}</div>
+          {% endif %}
+        </div>
+      {% endfor %}
+      {% if details_form.non_field_errors %}
+        <div class="alert alert-danger">{{ details_form.non_field_errors }}</div>
+      {% endif %}
+      <button type="submit" class="btn btn-primary w-100 btn-lg mt-1">Create Account</button>
+    </form>
+    {% endif %}
+
+  </div>
+</div>
+{% endblock %}

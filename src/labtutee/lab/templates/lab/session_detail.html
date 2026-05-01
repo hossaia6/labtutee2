@@ -1,0 +1,551 @@
+{% extends 'lab/base.html' %}
+{% block content %}
+
+<div class="page-header">
+  <div>
+    <a href="{% url 'lecturer_dashboard' %}" class="back-link">← Back to Sessions</a>
+    <div style="display:flex; align-items:center; gap:.625rem; margin-bottom:.125rem;">
+      <h2 id="session-name-display" style="margin:0;">{{ lab_session.session_name }}</h2>
+      {% if lab_session.is_active %}
+      <button onclick="toggleEditName()" class="btn btn-sm btn-ghost" id="edit-name-btn" style="font-size:.75rem; padding:2px 8px;">Edit</button>
+      {% endif %}
+    </div>
+    <div id="edit-name-form" style="display:none; margin-bottom:.5rem;">
+      <div style="display:flex; gap:.5rem; align-items:center;">
+        <input type="text" id="edit-name-input" class="form-control" style="max-width:300px; font-size:.9375rem;" value="{{ lab_session.session_name }}">
+        <button class="btn btn-sm btn-primary" onclick="saveSessionName()">Save</button>
+        <button class="btn btn-sm btn-ghost" onclick="toggleEditName()">Cancel</button>
+      </div>
+    </div>
+    <div class="subtitle">
+      Created {{ lab_session.created_at|date:"d M Y, H:i" }}
+      {% if lab_session.starts_at %}
+        &nbsp;·&nbsp; <span id="session-time-range" data-starts="{{ lab_session.starts_at|date:'c' }}" data-ends="{{ lab_session.ends_at|date:'c' }}"></span>
+      {% endif %}
+    </div>
+  </div>
+  {% if lab_session.is_active %}
+    <div style="display:flex; gap:.5rem; align-items:center;">
+      <button class="btn btn-ghost" id="add-room-btn" onclick="toggleAddRoom()">+ Add Room</button>
+      <a href="{% url 'end_session' lab_session.id %}" class="btn btn-danger"
+         onclick="return confirm('End the entire session? All rooms will be closed.')">
+        End Session
+      </a>
+    </div>
+  {% else %}
+    <div style="display:flex; gap:.5rem; align-items:center;">
+      <a href="{% url 'download_session_csv' lab_session.id %}" class="btn btn-download">⬇ Download CSV</a>
+      <span class="pill ended">Session Ended</span>
+    </div>
+  {% endif %}
+</div>
+
+<!-- Countdown banner if end time set -->
+{% if lab_session.is_active and lab_session.ends_at %}
+<div id="countdown-banner" style="background:var(--amber-lt); border:1px solid #fde68a;
+     border-radius:var(--radius); padding:.625rem 1rem; margin-bottom:1.25rem;
+     display:flex; align-items:center; gap:.75rem; font-size:.875rem;">
+  <span style="font-size:1rem;">⏱️</span>
+  <span>Session auto-closes at <strong id="ends-at-display"></strong></span>
+  <span style="margin-left:auto; font-weight:700; color:var(--amber);" id="countdown-timer"></span>
+</div>
+{% endif %}
+
+<!-- Add Room panel (hidden by default) -->
+{% if lab_session.is_active %}
+<div id="add-room-panel" style="display:none; margin-bottom:1.25rem;">
+  <div class="card p-4" style="border:2px dashed var(--gray-200);">
+    <h6 style="font-weight:700; margin-bottom:.875rem;">Add a Room to this Session</h6>
+    <form method="post" action="{% url 'add_room' lab_session.id %}">
+      {% csrf_token %}
+      <div class="row g-3 align-items-end">
+        <div class="col-md-3">
+          <label class="form-label">Room Number</label>
+          <input type="text" name="room_number" class="form-control" placeholder="e.g. LG26" required>
+        </div>
+        <div class="col-md-7">
+          <label class="form-label">Assign Tutors</label>
+          <div style="border:1px solid var(--gray-200); border-radius:7px; padding:.5rem .75rem;
+                      background:#fff; max-height:130px; overflow-y:auto; display:flex; flex-wrap:wrap; gap:.375rem;">
+            {% for tutor in all_tutors %}
+              <label style="display:flex; align-items:center; gap:.375rem; font-size:.8125rem; cursor:pointer;">
+                <input type="checkbox" name="tutors" value="{{ tutor.id }}" style="margin:0;">
+                {{ tutor.get_full_name|default:tutor.username }}
+              </label>
+            {% empty %}
+              <span style="color:var(--gray-400); font-size:.8125rem;">No tutors registered.</span>
+            {% endfor %}
+          </div>
+        </div>
+        <div class="col-md-2">
+          <button type="submit" class="btn btn-primary w-100">Add</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<!-- Session-wide stats -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3"><div class="stat-tile blue"><div class="stat-value" id="sess-total">{{ analytics.total_requests }}</div><div class="stat-label">Total Requests</div></div></div>
+  <div class="col-6 col-md-3"><div class="stat-tile green"><div class="stat-value" id="sess-resolved">{{ analytics.resolved_requests }}</div><div class="stat-label">Resolved</div></div></div>
+  <div class="col-6 col-md-3"><div class="stat-tile amber"><div class="stat-value" id="sess-pending">{{ analytics.unresolved_requests }}</div><div class="stat-label">Pending</div></div></div>
+  <div class="col-6 col-md-3"><div class="stat-tile cyan"><div class="stat-value" id="sess-avg">{{ analytics.average_resolution_time }}</div><div class="stat-label">Avg. Time (min)</div></div></div>
+</div>
+
+<!-- Rooms -->
+{% if not lab_session.is_active %}
+{% with all_reqs=lab_session.get_analytics %}
+<div class="card mb-4 p-3" style="border-left:4px solid var(--blue); background:var(--blue-lt);">
+  <div class="section-title" style="margin-bottom:.625rem;">Session Highlights</div>
+  <div class="row g-3">
+    <div class="col-md-6">
+      <div style="font-size:.8125rem; color:var(--gray-600); margin-bottom:.2rem;">Most requests</div>
+      <div style="font-weight:700; font-size:.9375rem;" id="highlight-top-student">—</div>
+    </div>
+    <div class="col-md-6">
+      <div style="font-size:.8125rem; color:var(--gray-600); margin-bottom:.2rem;">Top tutor by assists</div>
+      <div style="font-weight:700; font-size:.9375rem;" id="highlight-top-tutor">—</div>
+    </div>
+  </div>
+</div>
+<script>
+// compute highlights from room analytics already in the page
+(function() {
+  const studentTotals = {};
+  const tutorTotals   = {};
+  {% for item in rooms_with_analytics %}
+  {% with a=item.analytics %}
+  {% for s in a.student_stats %}
+  studentTotals['{{ s.name }}'] = (studentTotals['{{ s.name }}'] || 0) + {{ s.total }};
+  {% endfor %}
+  {% for t in a.tutor_stats %}
+  tutorTotals['{{ t.name }}'] = (tutorTotals['{{ t.name }}'] || 0) + {{ t.resolved }};
+  {% endfor %}
+  {% endwith %}
+  {% endfor %}
+  const topStudent = Object.entries(studentTotals).sort((a,b)=>b[1]-a[1])[0];
+  const topTutor   = Object.entries(tutorTotals).sort((a,b)=>b[1]-a[1])[0];
+  if (topStudent) document.getElementById('highlight-top-student').textContent = topStudent[0] + ' (' + topStudent[1] + ' requests)';
+  if (topTutor)   document.getElementById('highlight-top-tutor').textContent   = topTutor[0]   + ' (' + topTutor[1]   + ' resolved)';
+})();
+</script>
+{% endwith %}
+{% endif %}
+<div class="section-title" style="margin-bottom:1rem;">Rooms</div>
+
+{% for item in rooms_with_analytics %}
+{% with room=item.room a=item.analytics %}
+<div class="card mb-4">
+
+  <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div>
+      <div style="font-weight:700; font-size:1rem;">Room {{ room.room_number }}</div>
+      <div style="font-size:.8125rem; color:var(--gray-600);">
+        Code: <code>{{ room.code }}</code>
+        <button onclick="copyCode('{{ room.code }}')" class="btn btn-sm btn-ghost copy-btn" data-code="{{ room.code }}" style="padding:1px 8px; font-size:.75rem; margin-left:.25rem;">Copy</button>
+        {% if room.ended_at %}&nbsp;·&nbsp;Ended {{ room.ended_at|date:"d M Y, H:i" }}{% endif %}
+      </div>
+    </div>
+    <div style="display:flex; gap:.5rem; align-items:center; flex-wrap:wrap;">
+      <span class="pill {% if room.is_active %}active{% else %}ended{% endif %}">
+        {% if room.is_active %}Active{% else %}Ended{% endif %}
+      </span>
+      {% if room.is_active %}
+        <a href="{% url 'end_room' room.code %}" class="btn btn-sm btn-danger"
+           onclick="return confirm('End Room {{ room.room_number }}?')">End Room</a>
+        <a href="{% url 'delete_room' room.code %}" class="btn btn-sm btn-outline-danger"
+           onclick="return confirm('Permanently delete Room {{ room.room_number }}? This will remove all student and request data for this room and cannot be undone.')">Delete</a>
+        <a href="{% url 'room_view' room.code %}" class="btn btn-sm btn-primary">Enter Room</a>
+      {% else %}
+        <a href="{% url 'delete_room' room.code %}" class="btn btn-sm btn-outline-danger"
+           onclick="return confirm('Permanently delete Room {{ room.room_number }}? This will remove all student and request data for this room and cannot be undone.')">Delete</a>
+        <a href="{% url 'room_view' room.code %}" class="btn btn-sm btn-ghost">View Summary</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card-body">
+
+    <!-- Tutor assignment (drag & drop) -->
+    <div class="mb-4">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:.625rem;">
+        <div class="section-title" style="margin-bottom:0;">Assigned Tutors</div>
+        {% if room.is_active %}
+          <button class="btn btn-sm btn-ghost" onclick="toggleTutorEdit('{{ room.code }}')">Edit</button>
+        {% endif %}
+      </div>
+
+      <!-- Read-only tutor display -->
+      <div id="tutor-display-{{ room.code }}" style="display:flex; flex-wrap:wrap; gap:.375rem;">
+        {% for tutor in room.tutors.all %}
+          <span class="tutor-tag" data-id="{{ tutor.id }}"
+                style="background:var(--blue-lt); color:var(--blue); border-radius:20px;
+                       padding:3px 10px; font-size:.8rem; font-weight:600;">
+            {{ tutor.get_full_name|default:tutor.username }}
+          </span>
+        {% empty %}
+          <span style="color:var(--gray-400); font-size:.875rem;" id="no-tutor-msg-{{ room.code }}">None assigned</span>
+        {% endfor %}
+      </div>
+
+      <!-- Drag & drop editor (hidden by default) -->
+      {% if room.is_active %}
+      <div id="tutor-editor-{{ room.code }}" style="display:none; margin-top:.75rem;">
+        <div class="row g-2">
+          <!-- Assigned zone -->
+          <div class="col-md-6">
+            <div style="font-size:.75rem; font-weight:700; color:var(--gray-600); text-transform:uppercase;
+                        letter-spacing:.05em; margin-bottom:.375rem;">Assigned to this room</div>
+            <div class="drop-zone" id="assigned-{{ room.code }}"
+                 data-room="{{ room.code }}"
+                 style="min-height:80px; border:2px dashed var(--blue); border-radius:8px;
+                        padding:.5rem; display:flex; flex-wrap:wrap; gap:.375rem; align-content:flex-start;"
+                 ondragover="event.preventDefault()"
+                 ondrop="dropTutor(event, '{{ room.code }}', 'assigned')">
+              {% for tutor in room.tutors.all %}
+                <span class="draggable-tutor" draggable="true"
+                      data-id="{{ tutor.id }}" data-name="{{ tutor.get_full_name|default:tutor.username }}"
+                      ondragstart="dragStart(event)"
+                      style="background:var(--blue-lt); color:var(--blue); border-radius:20px;
+                             padding:4px 12px; font-size:.8125rem; font-weight:600; cursor:grab;
+                             user-select:none; border:1px solid #bfdbfe;">
+                  ⠿ {{ tutor.get_full_name|default:tutor.username }}
+                </span>
+              {% endfor %}
+            </div>
+          </div>
+          <!-- Unassigned pool -->
+          <div class="col-md-6">
+            <div style="font-size:.75rem; font-weight:700; color:var(--gray-600); text-transform:uppercase;
+                        letter-spacing:.05em; margin-bottom:.375rem;">Available tutors</div>
+            <div class="drop-zone" id="pool-{{ room.code }}"
+                 style="min-height:80px; border:2px dashed var(--gray-200); border-radius:8px;
+                        padding:.5rem; display:flex; flex-wrap:wrap; gap:.375rem; align-content:flex-start;
+                        background:var(--gray-50);"
+                 ondragover="event.preventDefault()"
+                 ondrop="dropTutor(event, '{{ room.code }}', 'pool')">
+              {% for tutor in all_tutors %}
+                {% if tutor not in room.tutors.all %}
+                  <span class="draggable-tutor" draggable="true"
+                        data-id="{{ tutor.id }}" data-name="{{ tutor.get_full_name|default:tutor.username }}"
+                        ondragstart="dragStart(event)"
+                        style="background:var(--gray-100); color:var(--gray-600); border-radius:20px;
+                               padding:4px 12px; font-size:.8125rem; font-weight:600; cursor:grab;
+                               user-select:none; border:1px solid var(--gray-200);">
+                    ⠿ {{ tutor.get_full_name|default:tutor.username }}
+                  </span>
+                {% endif %}
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+        <div style="margin-top:.625rem; display:flex; gap:.5rem;">
+          <button class="btn btn-sm btn-primary" onclick="saveTutors('{{ room.code }}')">Save Changes</button>
+          <button class="btn btn-sm btn-ghost" onclick="toggleTutorEdit('{{ room.code }}')">Cancel</button>
+        </div>
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- Room stats -->
+    <div class="row g-2 mb-4">
+      <div class="col-3"><div class="stat-tile"><div class="stat-value" style="font-size:1.25rem;" data-room-stat="{{ room.code }}-students">{{ room.students.count }}</div><div class="stat-label">Students</div></div></div>
+      <div class="col-3"><div class="stat-tile blue"><div class="stat-value" style="font-size:1.25rem;" data-room-stat="{{ room.code }}-total">{{ a.total_requests }}</div><div class="stat-label">Requests</div></div></div>
+      <div class="col-3"><div class="stat-tile green"><div class="stat-value" style="font-size:1.25rem;" data-room-stat="{{ room.code }}-resolved">{{ a.resolved_requests }}</div><div class="stat-label">Resolved</div></div></div>
+      <div class="col-3"><div class="stat-tile cyan"><div class="stat-value" style="font-size:1.25rem;" data-room-stat="{{ room.code }}-avg">{{ a.average_resolution_time }}</div><div class="stat-label">Avg. min</div></div></div>
+    </div>
+
+    {% if a.total_requests > 0 %}
+    <div style="background:var(--gray-50); border-radius:var(--radius); padding:1rem;
+                border:1px solid var(--gray-200);">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:.875rem;">
+        <span class="section-title" style="margin-bottom:0;">
+          {% if room.is_active %}Live Analytics{% else %}📋 Final Summary{% endif %}
+        </span>
+        {% if not room.is_active %}
+          <span style="font-size:.7rem; font-weight:700; background:var(--gray-200); color:var(--gray-600);
+                       padding:2px 8px; border-radius:20px; text-transform:uppercase; letter-spacing:.05em;">Archived</span>
+        {% endif %}
+      </div>
+      <div class="row g-3">
+        <div class="col-md-12 col-lg-2 d-flex align-items-center justify-content-center">
+          <div style="display:flex;flex-direction:column;align-items:center;">
+          <canvas data-room-chart data-resolved="{{ a.resolved_requests }}" data-pending="{{ a.unresolved_requests }}" style="max-height:120px;max-width:120px;"></canvas>
+          <div style="display:flex;gap:1rem;margin-top:.625rem;">
+            <div style="display:flex;align-items:center;gap:.3rem;font-size:.75rem;font-weight:600;color:var(--green);">
+              <span style="width:8px;height:8px;border-radius:50%;background:#16a34a;display:inline-block;flex-shrink:0;"></span>Resolved
+            </div>
+            <div style="display:flex;align-items:center;gap:.3rem;font-size:.75rem;font-weight:600;color:var(--amber);">
+              <span style="width:8px;height:8px;border-radius:50%;background:#d97706;display:inline-block;flex-shrink:0;"></span>Pending
+            </div>
+          </div>
+        </div>
+        </div>
+        {% if a.student_stats %}
+        <div class="col-md-6">
+          <div class="section-title">Student Requests</div>
+          <table class="table mb-0" style="background:#fff; border-radius:7px; overflow:hidden; border:1px solid var(--gray-200);">
+            <thead><tr><th>Student</th><th class="text-center">Made</th><th class="text-center">Resolved</th></tr></thead>
+            <tbody>
+              {% for s in a.student_stats %}
+              <tr>
+                <td style="font-weight:600;">{{ s.name }}</td>
+                <td class="text-center"><span style="background:var(--amber-lt);color:var(--amber);font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:5px;">{{ s.total }}</span></td>
+                <td class="text-center"><span style="background:var(--green-lt);color:var(--green);font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:5px;">{{ s.resolved }}</span></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+        {% if a.tutor_stats %}
+        <div class="col-md-6">
+          <div class="section-title">Tutor Assists</div>
+          <table class="table mb-0" style="background:#fff; border-radius:7px; overflow:hidden; border:1px solid var(--gray-200);">
+            <thead><tr><th>Tutor</th><th class="text-center">Students Helped</th></tr></thead>
+            <tbody>
+              {% for t in a.tutor_stats %}
+              <tr>
+                <td style="font-weight:600;">{{ t.name }}</td>
+                <td class="text-center"><span style="background:var(--green-lt);color:var(--green);font-size:.75rem;font-weight:700;padding:2px 8px;border-radius:5px;">{{ t.resolved }}</span></td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+  </div>
+</div>
+{% endwith %}
+{% endfor %}
+
+{% block extra_js %}
+<script>
+// ── Add room panel toggle ──
+function toggleAddRoom() {
+  const p = document.getElementById('add-room-panel');
+  p.style.display = p.style.display === 'none' ? '' : 'none';
+}
+
+// ── Tutor editor toggle ──
+function toggleTutorEdit(code) {
+  const display = document.getElementById(`tutor-display-${code}`);
+  const editor  = document.getElementById(`tutor-editor-${code}`);
+  const showing = editor.style.display !== 'none';
+  display.style.display = showing ? '' : 'none';
+  editor.style.display  = showing ? 'none' : '';
+}
+
+// ── Drag & drop ──
+let dragging = null;
+function dragStart(event) {
+  dragging = event.target;
+  event.dataTransfer.effectAllowed = 'move';
+}
+
+function dropTutor(event, roomCode, zone) {
+  event.preventDefault();
+  if (!dragging) return;
+  const targetZone = document.getElementById(zone === 'assigned' ? `assigned-${roomCode}` : `pool-${roomCode}`);
+  targetZone.appendChild(dragging);
+  dragging = null;
+}
+
+// ── Save tutors (PATCH the room) ──
+function saveTutors(roomCode) {
+  const assigned = document.getElementById(`assigned-${roomCode}`);
+  const ids = [...assigned.querySelectorAll('.draggable-tutor')].map(el => parseInt(el.dataset.id));
+
+  fetch(`/room/${roomCode}/tutors/`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRFToken': getCookie('csrftoken'),
+    },
+    body: JSON.stringify({ tutor_ids: ids }),
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.success) {
+      // Update the read-only display
+      const display = document.getElementById(`tutor-display-${roomCode}`);
+      if (data.tutors.length === 0) {
+        display.innerHTML = `<span style="color:var(--gray-400);font-size:.875rem;" id="no-tutor-msg-${roomCode}">None assigned</span>`;
+      } else {
+        display.innerHTML = data.tutors.map(t =>
+          `<span class="tutor-tag" data-id="${t.id}"
+                 style="background:var(--blue-lt);color:var(--blue);border-radius:20px;
+                        padding:3px 10px;font-size:.8rem;font-weight:600;">
+            ${t.name}
+          </span>`
+        ).join('');
+      }
+      toggleTutorEdit(roomCode);
+    } else {
+      alert(data.error || 'Failed to save.');
+    }
+  });
+}
+
+function getCookie(n) {
+  const v = document.cookie.match('(^|;) ?' + n + '=([^;]*)(;|$)');
+  return v ? v[2] : null;
+}
+
+// ── Render local times ──
+(function() {
+  const pad = n => String(n).padStart(2, '0');
+  const fmt = d => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const tr = document.getElementById('session-time-range');
+  if (tr) {
+    const s = new Date(tr.dataset.starts);
+    const e = new Date(tr.dataset.ends);
+    tr.textContent = `${fmt(s)} – ${fmt(e)}`;
+  }
+  const ed = document.getElementById('ends-at-display');
+  if (ed) {
+    {% if lab_session.ends_at %}
+    ed.textContent = fmt(new Date('{{ lab_session.ends_at|date:"c" }}'));
+    {% endif %}
+  }
+})();
+
+// ── Countdown timer ──
+{% if lab_session.is_active and lab_session.ends_at %}
+const endsAt = new Date('{{ lab_session.ends_at|date:"c" }}');
+function updateCountdown() {
+  const diff = endsAt - new Date();
+  if (diff <= 0) {
+    document.getElementById('countdown-timer').textContent = 'Session ending…';
+    // reload after 3s so the server has time to close the session
+    setTimeout(() => location.reload(), 3000);
+    return;
+  }
+  const h = Math.floor(diff / 3600000);
+  const m = Math.floor((diff % 3600000) / 60000);
+  const s = Math.floor((diff % 60000) / 1000);
+  document.getElementById('countdown-timer').textContent =
+    `${h > 0 ? h + 'h ' : ''}${m}m ${s}s remaining`;
+}
+updateCountdown();
+setInterval(updateCountdown, 1000);
+{% endif %}
+</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script>
+// copy room code to clipboard
+function copyCode(code) {
+  navigator.clipboard.writeText(code).then(() => {
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      if (btn.dataset.code === code) {
+        btn.textContent = 'Copied!';
+        btn.style.color = 'var(--green)';
+        setTimeout(() => { btn.textContent = 'Copy'; btn.style.color = ''; }, 1800);
+      }
+    });
+  });
+}
+
+// inline session name edit
+function toggleEditName() {
+  const display = document.getElementById('session-name-display');
+  const form    = document.getElementById('edit-name-form');
+  const showing = form.style.display !== 'none';
+  display.style.display = showing ? '' : 'none';
+  form.style.display    = showing ? 'none' : '';
+  document.getElementById('edit-name-btn').textContent = showing ? 'Edit' : 'Cancel';
+  if (!showing) document.getElementById('edit-name-input').focus();
+}
+
+function saveSessionName() {
+  const name = document.getElementById('edit-name-input').value.trim();
+  if (!name) return;
+  fetch("{% url 'edit_session_name' lab_session.id %}", {
+    method: 'POST',
+    headers: { 'X-CSRFToken': getCookie('csrftoken'), 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'session_name=' + encodeURIComponent(name),
+  }).then(r => r.json()).then(d => {
+    if (d.success) {
+      document.getElementById('session-name-display').textContent = d.name;
+      document.title = 'LabTutee — ' + d.name;
+      toggleEditName();
+    } else {
+      alert(d.error || 'Failed to save.');
+    }
+  });
+}
+
+function getCookie(n) { const v = document.cookie.match('(^|;) ?' + n + '=([^;]*)(;|$)'); return v ? v[2] : null; }
+
+// poll session name every 5s so all users see edits without refreshing
+let _lastSessionName = '{{ lab_session.session_name|escapejs }}';
+function pollSessionName() {
+  fetch('/api/session/{{ lab_session.id }}/info/')
+    .then(r => r.json())
+    .then(d => {
+      if (d.name && d.name !== _lastSessionName) {
+        _lastSessionName = d.name;
+        const el = document.getElementById('session-name-display');
+        if (el) el.textContent = d.name;
+        document.title = 'LabTutee — ' + d.name;
+        const inp = document.getElementById('edit-name-input');
+        if (inp) inp.value = d.name;
+      }
+    }).catch(() => {});
+}
+setInterval(pollSessionName, 5000);
+
+// poll room stats every 5s
+function pollRoomStats() {
+  fetch('/api/session/{{ lab_session.id }}/room-stats/')
+    .then(r => r.json())
+    .then(data => {
+      let sessTotal = 0, sessResolved = 0, sessPending = 0;
+      Object.entries(data.rooms).forEach(([code, s]) => {
+        const set = (key, val) => {
+          const el = document.querySelector(`[data-room-stat="${code}-${key}"]`);
+          if (el) el.textContent = val;
+        };
+        set('students', s.students);
+        set('total',    s.total_requests);
+        set('resolved', s.resolved);
+        set('avg',      s.avg_min);
+        sessTotal    += s.total_requests;
+        sessResolved += s.resolved;
+        sessPending  += (s.total_requests - s.resolved);
+      });
+      const upd = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+      upd('sess-total',    sessTotal);
+      upd('sess-resolved', sessResolved);
+      upd('sess-pending',  sessPending > 0 ? sessPending : 0);
+    })
+    .catch(() => {});
+}
+setInterval(pollRoomStats, 5000);
+
+// render doughnut charts for each room
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('[data-room-chart]').forEach(canvas => {
+    const resolved = parseInt(canvas.dataset.resolved);
+    const pending  = parseInt(canvas.dataset.pending);
+    if (resolved + pending === 0) return;
+    new Chart(canvas, {
+      type: 'doughnut',
+      data: {
+        labels: ['Resolved', 'Pending'],
+        datasets: [{ data: [resolved, pending],
+          backgroundColor: ['#16a34a', '#d97706'], borderWidth: 0 }]
+      },
+      options: { cutout: '65%', plugins: { legend: { display: false } } }
+    });
+  });
+});
+</script>
+{% endblock %}
+{% endblock %}
